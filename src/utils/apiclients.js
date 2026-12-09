@@ -18,8 +18,6 @@ export const apiClient = async (url, options = {}) => {
         options.timeout || API_CONFIG.TIMEOUT
     );
     try {
-        console.log(`[API] ${options.method || "GET"} ${url}`);
-
         const response = await fetch(url, {
             ...options,
             headers,
@@ -35,10 +33,9 @@ export const apiClient = async (url, options = {}) => {
         }
         const data = await response.json();
 
-        console.log(`[API] Success: ${url}`, data);
         return data; 
     } catch (error) {
-        console.error(`[API] Error: ${url}`, error.message);
+        console.error("[API] Request failed:", error.message);
          
         if (error.name === "AbortError") {
             const timeoutError = new Error("Request timeout", { cause: error });

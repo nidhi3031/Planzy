@@ -4,13 +4,15 @@ import { Link, useLocation } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import PlanCard from "../components/PlanCard";
-import { searchPlaces, getPlacePhoto } from "../services/placeService";
+import { createOutingCombinations, searchPlaces } from "../services/placeService";
 
-export default function Results() {
+export default function Results({ savedPlanIds, onToggleSaved }) {
   const { state } = useLocation();
   const planner = state?.planner || {};
 
-  const [selectedVibe, setSelectedVibe] = useState(planner.vibe || "All");
+  const [selectedVibes, setSelectedVibes] = useState(() =>
+    planner.selectedVibes || (planner.vibe && planner.vibe !== "All" ? [planner.vibe] : []),
+  );
   const [apiPlaces, setApiPlaces] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -24,7 +26,7 @@ export default function Results() {
       '₹₹₹': 3,
       '₹₹₹₹': 4,
     };
-    return priceMap[priceSymbol] || 2;
+    return priceMap[priceSymbol] ?? 2;
   };
 
   // Helper function to get max price from user budget
@@ -40,6 +42,7 @@ export default function Results() {
 
   // Fetch nearby places from the API
   useEffect(() => {
+    let active = true;
     const fetchPlaces = async () => {
       if (!planner.location?.trim()) {
         setError("Please select a location first.");
@@ -51,53 +54,36 @@ export default function Results() {
       setError("");
 
       try {
-        const places = await searchPlaces(planner.location);
-        
-        // Fetch real photos for each place using Wikimedia Commons/Wikipedia
-        const placesWithImages = await Promise.all(
-          places.map(async (place) => {
-            try {
-              // Get real photo of the exact place
-              const photo = await getPlacePhoto(place.title, planner.location);
-              
-              // Use photo if found, otherwise use a contextual fallback
-              const image = photo || `https://picsum.photos/seed/${place.id}/600/400`;
-              
-              return {
-                ...place,
-                image: image
-              };
-            } catch (e) {
-              // Silently fail and use fallback image
-              return {
-                ...place,
-                image: `https://picsum.photos/seed/${place.id}/600/400`
-              };
-            }
-          })
-        );
-        
-        setApiPlaces(placesWithImages);
+        const places = await searchPlaces({
+          location: planner.location,
+          activity: planner.activity,
+          date: planner.date,
+          time: planner.time,
+          travelTime: planner.travelTime,
+          budget: planner.budget,
+        });
+        if (active) setApiPlaces(places);
       } catch (err) {
         console.error("Places API error:", err);
-        setError(err.message || "Unable to fetch nearby places.");
-        setApiPlaces([]);
+        if (active) {
+          setError(err.message || "Unable to fetch nearby places.");
+          setApiPlaces([]);
+        }
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
     fetchPlaces();
-  }, [planner.location]);
+    return () => { active = false; };
+  }, [planner.location, planner.activity, planner.date, planner.time, planner.travelTime, planner.budget]);
 
   // Filter API places according to selected vibe AND budget
   const filteredPlaces = apiPlaces.filter((place) => {
     // Filter by vibe
-    const vibeMatches = 
-      selectedVibe === "All" ||
-      (place.vibe || []).some(
-        (vibe) => vibe.toLowerCase() === selectedVibe.toLowerCase(),
-      );
+    const vibeMatches = selectedVibes.every((selected) =>
+      (place.vibe || []).some((vibe) => vibe.toLowerCase() === selected.toLowerCase()),
+    );
 
     // Filter by budget if provided
     let budgetMatches = true;
@@ -111,6 +97,7 @@ export default function Results() {
   });
 
   const vibes = ["All", "Aesthetic", "Chill", "Fun", "Romantic", "Adventurous"];
+  const combinations = createOutingCombinations(filteredPlaces, { ...planner, selectedVibes });
 
   return (
     <>
@@ -160,9 +147,9 @@ export default function Results() {
               </p>
 
               <div className="mt-2 flex flex-wrap gap-2 text-xs">
-                {planner.vibe && planner.vibe !== "All" && (
+                {planner.selectedVibes?.length > 0 && (
                   <span className="rounded-full bg-white/60 px-3 py-1 font-semibold text-[#796e66]">
-                    Vibe: {planner.vibe}
+                    Vibe: {planner.selectedVibes.join(", ")}
                   </span>
                 )}
                 {planner.budget && (
@@ -172,7 +159,7 @@ export default function Results() {
                 )}
                 {planner.time && (
                   <span className="rounded-full bg-white/60 px-3 py-1 font-semibold text-[#796e66]">
-                    {planner.time}
+                    {planner.date && `${planner.date} · `}{planner.time} {planner.time !== "Now" && "(activity ends)"}
                   </span>
                 )}
               </div>
@@ -194,9 +181,14 @@ export default function Results() {
             <button
               key={vibe}
               type="button"
-              onClick={() => setSelectedVibe(vibe)}
+              aria-pressed={vibe === "All" ? selectedVibes.length === 0 : selectedVibes.includes(vibe)}
+              onClick={() => setSelectedVibes((current) =>
+                vibe === "All" ? [] : current.includes(vibe)
+                  ? current.filter((item) => item !== vibe)
+                  : [...current, vibe],
+              )}
               className={`rounded-full border px-4 py-2 text-xs font-bold ${
-                selectedVibe === vibe
+                (vibe === "All" ? selectedVibes.length === 0 : selectedVibes.includes(vibe))
                   ? "border-[#292522] bg-[#292522] text-white"
                   : "border-[#f1ebe5] bg-white text-[#716963]"
               }`}
@@ -205,6 +197,10 @@ export default function Results() {
             </button>
           ))}
         </div>
+        <p className="mt-3 text-xs text-[#867b73]">
+          Select multiple vibes to match all of them. Prices are estimates; opening hours must be checked.
+          {planner.travelTime && ` ${planner.travelTime} uses an approximate walking-distance radius, not a route time.`}
+        </p>
 
         {/* Places heading */}
         <div className="mt-5 flex items-center justify-between">
@@ -237,15 +233,39 @@ export default function Results() {
                   animationDelay: `${index * 45}ms`,
                 }}
               >
-                <PlanCard plan={place} isSaved={false} onSave={() => {}} />
+                <PlanCard
+                  plan={{ ...place, planner: { ...planner, selectedVibes } }}
+                  isSaved={savedPlanIds.includes(place.id)}
+                  onSave={onToggleSaved}
+                  detailsState={{ plan: place, planner: { ...planner, selectedVibes } }}
+                />
               </div>
             ))
           ) : (
             <p className="col-span-full py-10 text-center text-sm text-[#777]">
-              No places found for {selectedVibe}. Try another vibe.
+              No places match these preferences. Try different vibes, a larger travel radius, or another budget.
             </p>
           )}
         </div>
+        {!loading && !error && combinations.length > 0 && (
+          <section className="mt-10">
+            <h2 className="text-2xl font-extrabold">Combine nearby stops</h2>
+            <p className="mt-2 text-sm text-[#777]">
+              Suggested pairs, not timed routes. Check each stop’s hours and travel before visiting.
+            </p>
+            <div className="mt-5 grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-2">
+              {combinations.map((plan) => (
+                <PlanCard
+                  key={plan.id}
+                  plan={plan}
+                  isSaved={savedPlanIds.includes(plan.id)}
+                  onSave={onToggleSaved}
+                  detailsState={{ plan, planner: plan.planner }}
+                />
+              ))}
+            </div>
+          </section>
+        )}
       </main>
 
       <Footer />

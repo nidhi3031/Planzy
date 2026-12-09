@@ -8,21 +8,44 @@ import {
   Share2,
   Sparkles,
 } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { useState } from "react";
 import Button from "../components/Button";
+import EmptyState from "../components/EmptyState";
 import Footer from "../components/Footer";
 import Navbar from "../components/Navbar";
 import PlaceCard from "../components/PlaceCard";
 import Timeline from "../components/Timeline";
 import { findPlan } from "../data/mockData";
+import fallbackImage from "../assets/hero.png";
 
-export default function PlanDetails({ savedPlanIds, onToggleSaved }) {
+export default function PlanDetails({ savedPlanIds, savedLivePlans, onToggleSaved }) {
   const { id } = useParams();
-  const originalPlan = findPlan(id);
-  const isSaved = savedPlanIds.includes(originalPlan.id);
+  const { state } = useLocation();
+  const resultPlan = state?.plan?.id === id ? state.plan : savedLivePlans.find((plan) => plan.id === id);
+  const originalPlan = resultPlan || findPlan(id);
   const [userLocation, setUserLocation] = useState("");
   const [showLocationInput, setShowLocationInput] = useState(false);
+
+  if (!originalPlan) {
+    return (
+      <>
+        <Navbar />
+        <main className="mx-auto min-h-[65vh] max-w-7xl px-5 py-12 sm:px-8">
+          <EmptyState
+            title="Outing not available"
+            description="Search for a place again to see its details."
+            actionLabel="Find places"
+          />
+        </main>
+        <Footer />
+      </>
+    );
+  }
+
+  const isSaved = savedPlanIds.includes(originalPlan.id);
+  const planner = state?.planner || resultPlan?.planner;
+  const resultsState = planner ? { planner } : undefined;
   return (
     <>
       <Navbar />
@@ -30,6 +53,7 @@ export default function PlanDetails({ savedPlanIds, onToggleSaved }) {
       <main className="mx-auto max-w-7xl px-5 pb-12 pt-8 sm:px-8 sm:pt-12">
         <Link
           to="/results"
+          state={resultsState}
           className="inline-flex items-center gap-2 text-xs font-bold text-[#81756d] hover:text-[#ff7f6e]"
         >
           <ArrowLeft size={15} /> Back to ideas
@@ -37,8 +61,8 @@ export default function PlanDetails({ savedPlanIds, onToggleSaved }) {
 
         <section className="relative mt-6 overflow-hidden rounded-4xl bg-[#e6d6ca]">
           <img
-            src={originalPlan.image}
-            alt={originalPlan.title}
+            src={originalPlan.image || fallbackImage}
+            alt={originalPlan.image ? originalPlan.title : "Illustrative outing"}
             className="absolute inset-0 size-full object-cover"
           />
 
@@ -56,6 +80,7 @@ export default function PlanDetails({ savedPlanIds, onToggleSaved }) {
             <p className="mt-3 max-w-xl text-sm leading-6 text-white/80">
               {originalPlan.description}
             </p>
+            {!originalPlan.image && <p className="mt-2 text-xs text-white/80">Illustrative image</p>}
 
             <div className="mt-7 grid max-w-2xl grid-cols-2 gap-3 sm:grid-cols-4">
               <div className="flex items-center gap-2 rounded-2xl bg-white/15 px-3 py-3 text-[11px] font-bold backdrop-blur">
@@ -76,7 +101,7 @@ export default function PlanDetails({ savedPlanIds, onToggleSaved }) {
                 <span className="text-[#ffd88a]">
                   <Sparkles size={15} />
                 </span>
-                {originalPlan.price} Budget
+                {resultPlan && "Est. "}{originalPlan.price} Budget
               </div>
 
               <div className="flex items-center gap-2 rounded-2xl bg-white/15 px-3 py-3 text-[11px] font-bold backdrop-blur">
@@ -89,14 +114,14 @@ export default function PlanDetails({ savedPlanIds, onToggleSaved }) {
 
             <Button
               variant="secondary"
-              onClick={() => onToggleSaved(originalPlan)}
+              onClick={() => onToggleSaved(resultPlan ? { ...originalPlan, planner } : originalPlan)}
               className="mt-5 flex items-center gap-2"
             >
               <Heart size={15} fill={isSaved ? "red" : "none"} />
               {isSaved ? "Saved" : "Save Plan"}
             </Button>
 
-            <div className="mt-6 rounded-2xl bg-white/15 backdrop-blur p-4">
+            {!resultPlan && <div className="mt-6 rounded-2xl bg-white/15 backdrop-blur p-4">
               {!showLocationInput ? (
                 <button
                   onClick={() => setShowLocationInput(true)}
@@ -123,10 +148,38 @@ export default function PlanDetails({ savedPlanIds, onToggleSaved }) {
                   </button>
                 </div>
               )}
-            </div>
+            </div>}
           </div>
         </section>
 
+        {resultPlan ? (
+          <section className="mt-10 rounded-[25px] bg-white p-6 shadow-[0_8px_30px_rgba(73,49,34,0.06)]">
+            <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-[#ff7f6e]">
+              Your selected place
+            </p>
+            <h2 className="mt-2 text-2xl font-extrabold">{originalPlan.title}</h2>
+            <p className="mt-2 text-sm text-[#777]">{originalPlan.description}</p>
+            {originalPlan.address && (
+              <p className="mt-4 flex items-start gap-2 text-sm text-[#777]">
+                <MapPin size={16} className="shrink-0" />
+                {originalPlan.address}
+              </p>
+            )}
+            <p className="mt-4 text-sm text-[#777]">
+              Estimated budget: {originalPlan.budget}
+            </p>
+            {originalPlan.places.length > 1 && (
+              <ol className="mt-4 space-y-3">
+                {originalPlan.places.map((place, index) => (
+                  <li key={place.id} className="text-sm text-[#777]">
+                    <strong>{index + 1}. {place.name}</strong>
+                    {place.address && ` · ${place.address}`}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        ) : (
         <div className="mt-10 grid gap-10 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14">
           <section>
             <div className="mb-5 flex flex-col items-start gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -139,7 +192,6 @@ export default function PlanDetails({ savedPlanIds, onToggleSaved }) {
                   Your little itinerary
                 </h2>
               </div>
-
               <button
                 type="button"
                 className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full bg-[#eee8ff] px-4 text-xs font-extrabold text-[#5f4a9f] transition hover:bg-[#e4dbff]"
@@ -185,9 +237,11 @@ export default function PlanDetails({ savedPlanIds, onToggleSaved }) {
             </div>
           </section>
         </div>
+        )}
 
         <Link
           to="/results"
+          state={resultsState}
           className="mt-10 inline-flex items-center gap-2 text-sm font-extrabold text-[#766b63] hover:text-[#ff7f6e]"
         >
           <ArrowLeft size={15} /> Browse more outings

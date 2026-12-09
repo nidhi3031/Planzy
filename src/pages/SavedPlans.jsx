@@ -6,8 +6,8 @@ import Navbar from "../components/Navbar";
 import PlanCard from "../components/PlanCard";
 import { plans } from "../data/mockData";
 
-export default function SavedPlans({ savedPlanIds, onToggleSaved }) {
-  const savedPlans = plans.filter((plan) => savedPlanIds.includes(plan.id));
+export default function SavedPlans({ savedPlanIds, savedLivePlans, onToggleSaved }) {
+  const savedPlans = [...plans, ...savedLivePlans].filter((plan) => savedPlanIds.includes(plan.id));
   return (
     <>
       <Navbar />
@@ -45,6 +45,7 @@ export default function SavedPlans({ savedPlanIds, onToggleSaved }) {
                 plan={plan}
                 isSaved
                 onSave={onToggleSaved}
+                detailsState={plan.source === "live" ? { plan, planner: plan.planner } : undefined}
               />
             ))}
           </div>

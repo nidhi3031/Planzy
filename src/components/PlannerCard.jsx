@@ -5,18 +5,22 @@ const PlannerCard = () => {
   const navigate = useNavigate();
   const [location, setlocation] = React.useState("PVR Kurla");
   const [activity, setActivity] = React.useState("Movie");
-  const [date, setDate] = React.useState("2026-10-13");
+  const [date, setDate] = React.useState(() => {
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60000)
+      .toISOString().slice(0, 10);
+  });
   const [time, setTime] = React.useState("18:00");
   const [selectedVibes, setSelectedVibes] = useState(["Aesthetic"]);
-  const [travelTime, setTravelTime] = React.useState("30 mins");
-  const [budget, setBudget] = React.useState("$$");
+  const [travelTime, setTravelTime] = React.useState("30 min");
+  const [budget, setBudget] = React.useState("₹₹");
   const handleSubmit = () => {
     const plannerData = {
       location,
       activity,
       date,
       time,
-      vibe: selectedVibes[0] || "All",
+      selectedVibes,
       travelTime,
       budget,
     };
@@ -61,7 +65,7 @@ const PlannerCard = () => {
         </span>
       </div>
 
-      <form className="space-y-6">
+      <form className="space-y-6" onSubmit={(event) => { event.preventDefault(); handleSubmit(); }}>
         {/* Activity */}
         <div>
           <label className="mb-2 block text-sm font-bold text-[#38322f]">
@@ -89,6 +93,7 @@ const PlannerCard = () => {
             </label>
             <input
               type="text"
+              required
               placeholder="📍 Enter a place"
               value={location}
               onChange={(e) => setlocation(e.target.value)}
@@ -102,6 +107,7 @@ const PlannerCard = () => {
             </label>
             <input
               type="date"
+              required
               value={date}
               onChange={(e) => setDate(e.target.value)}
               className="h-12 w-full min-w-0 rounded-2xl border border-[#f1ebe5] bg-[#fff7f1] px-3 text-sm outline-none focus:ring-2 focus:ring-[#ffb8a9]"
@@ -110,10 +116,11 @@ const PlannerCard = () => {
 
           <div>
             <label className="mb-2 block text-sm font-bold text-[#38322f]">
-              Time
+              Activity end time
             </label>
             <input
               type="time"
+              required
               value={time}
               onChange={(e) => setTime(e.target.value)}
               className="h-12 w-full min-w-0 rounded-2xl border border-[#f1ebe5] bg-[#fff7f1] px-3 text-sm outline-none focus:ring-2 focus:ring-[#ffb8a9]"
@@ -196,8 +203,7 @@ const PlannerCard = () => {
           </p>
 
           <button
-            type="button"
-            onClick={handleSubmit}
+            type="submit"
             className="flex items-center justify-center gap-2 rounded-2xl bg-[#ff7f6e] px-6 py-3 font-bold text-white transition hover:bg-[#f36e5e]"
           >
             ✨ Build My Outing

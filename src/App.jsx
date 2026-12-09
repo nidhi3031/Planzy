@@ -8,34 +8,55 @@ import Results from "./pages/Results";
 import SavedPlans from "./pages/SavedPlans";
 
 function App() {
-  const [savedPlanIds, setSavedPlanIds] = useState(() => {
+  const [storageError, setStorageError] = useState("");
+  const [saved, setSaved] = useState(() => {
     try {
       const stored = JSON.parse(
         window.localStorage.getItem("afterplan:saved") || "[]",
       );
-      return Array.isArray(stored) ? stored : [];
-    } catch {
-      return [];
+      const live = JSON.parse(
+        window.localStorage.getItem("afterplan:saved-places") || "[]",
+      );
+      if (!Array.isArray(stored) || !Array.isArray(live)) throw new Error("Invalid saved outings data");
+      return { ids: stored, live };
+    } catch (error) {
+      console.error("Could not read saved outings:", error);
+      return { ids: [], live: [], readError: true };
     }
   });
 
   useEffect(() => {
-    window.localStorage.setItem(
-      "afterplan:saved",
-      JSON.stringify(savedPlanIds),
-    );
-  }, [savedPlanIds]);
+    if (saved.readError) {
+      setStorageError("Saved outings could not be read from this browser.");
+      return;
+    }
+    try {
+      window.localStorage.setItem("afterplan:saved-places", JSON.stringify(saved.live));
+      window.localStorage.setItem("afterplan:saved", JSON.stringify(saved.ids));
+      setStorageError("");
+    } catch (error) {
+      console.error("Could not save outings:", error);
+      setStorageError("Your saved outings could not be stored in this browser.");
+    }
+  }, [saved]);
 
   const toggleSavedPlan = (plan) => {
-    setSavedPlanIds((current) =>
-      current.includes(plan.id)
-        ? current.filter((id) => id !== plan.id)
-        : [...current, plan.id],
-    );
+    setSaved((current) => {
+      if (current.readError) return current;
+      const isSaved = current.ids.includes(plan.id);
+      return {
+        ids: isSaved ? current.ids.filter((id) => id !== plan.id) : [...current.ids, plan.id],
+        live: isSaved
+          ? current.live.filter((item) => item.id !== plan.id)
+          : plan.source === "live" ? [...current.live.filter((item) => item.id !== plan.id), plan] : current.live,
+      };
+    });
   };
 
+  const savedPlanIds = saved.ids;
   return (
     <BrowserRouter>
+      {storageError && <p role="alert" className="px-5 py-2 text-center text-sm text-red-600">{storageError}</p>}
       <Routes>
         <Route
           path="/"
@@ -58,6 +79,7 @@ function App() {
           element={
             <PlanDetails
               savedPlanIds={savedPlanIds}
+              savedLivePlans={saved.live}
               onToggleSaved={toggleSavedPlan}
             />
           }
@@ -67,6 +89,7 @@ function App() {
           element={
             <SavedPlans
               savedPlanIds={savedPlanIds}
+              savedLivePlans={saved.live}
               onToggleSaved={toggleSavedPlan}
             />
           }

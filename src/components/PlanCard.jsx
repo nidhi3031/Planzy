@@ -1,19 +1,21 @@
 import { ArrowRight, Clock3, CarFront, Heart, MapPin } from "lucide-react";
 import { Link } from "react-router-dom";
+import fallbackImage from "../assets/hero.png";
 
-export default function PlanCard({ plan, isSaved = false, onSave = () => {} }) {
+export default function PlanCard({ plan, isSaved = false, onSave = () => {}, detailsState }) {
   return (
-    <article className="overflow-hidden rounded-[28px] bg-white shadow-lg">
+    <article className="overflow-hidden rounded-[28px] bg-white shadow-lg transition duration-300 hover:-translate-y-1 hover:shadow-xl">
       <div className="relative">
         <img
-          src={plan.image}
-          alt={plan.title}
+          src={plan.image || fallbackImage}
+          alt={plan.image ? plan.title : "Illustrative outing"}
           className="h-52 w-full object-cover"
         />
 
         <span className="absolute bottom-4 left-4 rounded-full bg-[#ffe2d8] px-3 py-1 text-xs font-bold text-[#95493d]">
           {plan.vibe.join(" . ")}
         </span>
+        {!plan.image && <span className="absolute right-4 top-4 rounded-full bg-white/90 px-3 py-1 text-xs font-bold text-[#514943]">Illustrative image</span>}
       </div>
 
       <div className="p-5">
@@ -40,7 +42,7 @@ export default function PlanCard({ plan, isSaved = false, onSave = () => {} }) {
             <CarFront size={16} /> {plan.travelTime}
           </span>
           <span className="flex items-center gap-2 font-semibold text-[#ff7f6e]">
-            {plan.price || plan.budget}
+            {plan.source === "live" && "Est. "}{plan.price || plan.budget}
           </span>
           <span className="flex items-center gap-2">
             <MapPin size={16} /> {plan.stops} stops
@@ -49,13 +51,17 @@ export default function PlanCard({ plan, isSaved = false, onSave = () => {} }) {
 
         <div className="flex items-center gap-3">
           <Link
-            to={`/plans/${plan.id}`}
+            to={`/plans/${encodeURIComponent(plan.id)}`}
+            state={detailsState}
             className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-[#292522] text-sm font-bold text-white"
           >
             View outing <ArrowRight size={16} />
           </Link>
 
           <button
+            type="button"
+            aria-label={isSaved ? "Remove saved outing" : "Save outing"}
+            aria-pressed={isSaved}
             className="grid size-11 place-items-center rounded-full bg-[#f7f2ed]"
             onClick={() => onSave(plan)}
           >
