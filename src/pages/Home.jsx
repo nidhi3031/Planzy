@@ -4,6 +4,7 @@ import {
   Camera,
   Heart,
   MapPin,
+  MoveUpRight,
   Sparkles,
 } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -17,16 +18,18 @@ import PlanCard from "../components/PlanCard";
 import PlanOutingModal from "../components/PlanOutingModal";
 import PlannerCard from "../components/PlannerCard";
 import { plans } from "../data/mockData";
+import HowPlanzyWork from "../components/HowPlanzyWork";
+import CityGallery from "../components/CityGallery";
 
 const photo = (id, width = 900) =>
   `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${width}&q=85`;
 
 gsap.registerPlugin(ScrollTrigger);
 
-const CARD_EXIT_DURATION = 0.4;
+const CARD_EXIT_DURATION = 0.1;
 const CARD_EXIT_STAGGER = 0.015;
 const CARD_EXIT_EASE = "power2.in";
-const CARD_ENTER_DURATION = 0.6;
+const CARD_ENTER_DURATION = 0.1;
 const CARD_ENTER_STAGGER = 0.02;
 const CARD_ENTER_EASE = "power3.out";
 const CARD_OVERLAP = 0.2;
@@ -345,6 +348,28 @@ function HeroCollage() {
   );
 }
 
+function MoodCard({ card }) {
+  return (
+    <div
+      className={`flex h-full w-full flex-col justify-end rounded-xl border border-black/10 p-4 ${card.dark ? "bg-[#292622] text-white" : `${card.bgColor} text-[#292622]`}`}
+    >
+      <div className="flex items-end justify-between gap-2">
+        <div>
+          <h3 className="text-md font-bold">{card.title}</h3>
+          <p
+            className={`mt-1 text-[16px] ${card.dark ? "text-white/75" : "text-[#55504b]"}`}
+          >
+            {card.description}
+          </p>
+        </div>
+        <span className={card.dark ? "text-[#ffff]" : "text-[#292622]"}>
+          <MoveUpRight size={18} />
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export default function Home({ savedPlanIds, onToggleSaved }) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const homeRef = useRef(null);
@@ -383,6 +408,40 @@ export default function Home({ savedPlanIds, onToggleSaved }) {
     return () => motion.revert();
   }, []);
 
+  const moodCards = [
+    {
+      id: 1,
+      title: "Aesthetic Days",
+      description: "Design spaces, pour-overs & galleries",
+      bgColor: "bg-[#ebe6fa]",
+    },
+    {
+      id: 2,
+      title: "Foodie Adventures",
+      description: "Tasting rooms & neighborhood kitchens",
+      bgColor: "bg-[#e9d9cf]",
+    },
+    {
+      id: 3,
+      title: "Date Nights",
+      description: "Candlelit tables & lively rooftops",
+      bgColor: "bg-[#e9d9cf]",
+      dark: true,
+    },
+    {
+      id: 4,
+      title: "Chill Evenings",
+      description: "Breezy sea-faces & unhurried lounges",
+      bgColor: "bg-[#f8f7f3]",
+    },
+    {
+      id: 5,
+      title: "Fun with Friends",
+      description: "Gigs, arcade bars & late desserts",
+      bgColor: "bg-[#f0ede7]",
+    },
+  ];
+
   return (
     <>
       <Navbar />
@@ -402,133 +461,65 @@ export default function Home({ savedPlanIds, onToggleSaved }) {
 
         <section
           id="examples"
-          className="scroll-mt-24 bg-[#f7efe7] px-5 py-16 sm:px-8 sm:py-24"
+          className=" bg-[#f7efe7] px-5 py-16 sm:px-8 sm:py-24"
         >
-          <div data-home-reveal className="mx-auto max-w-7xl">
+          <div data-home-reveal className="mx-auto max-w-7xl h-full">
+            {/* Section Heading */}
             <div className="mb-9 flex flex-col justify-between gap-4 sm:mb-12 sm:flex-row sm:items-end">
               <div>
                 <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#ff7f6e]">
                   One starting point, many stories
                 </p>
+
                 <h2 className="mt-3 max-w-2xl text-3xl font-extrabold leading-tight sm:text-4xl">
                   One plan. So many ways to spend the day.
                 </h2>
+
                 <p className="mt-3 text-sm text-[#777]">
                   Same starting point. Completely different experiences.
                 </p>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-              {/* Plan Outing CTA Card */}
-              <div
-                onClick={() => setIsModalOpen(true)}
-                className="overflow-hidden rounded-[28px] bg-gradient-to-br from-[#ff7f6e] to-[#ff6a56] shadow-lg cursor-pointer hover:shadow-xl transition transform hover:-translate-y-1"
-              >
-                <div className="relative h-52 bg-gradient-to-t from-[#ff7f6e]/40 to-transparent flex items-center justify-center">
-                  <span className="text-6xl">🗺️</span>
+            {/* Five Mood Cards */}
+
+            {/* Five Mood Cards */}
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-3 md:items-start">
+              {/* LEFT COLUMN */}
+              <div className="h-[414px]">
+                <MoodCard card={moodCards[0]} />
+              </div>
+
+              {/* MIDDLE COLUMN */}
+              <div className="flex flex-col gap-5 md:pt-8">
+                <div className="h-[272px]">
+                  <MoodCard card={moodCards[1]} />
                 </div>
 
-                <div className="p-5">
-                  <h2 className="text-xl font-extrabold text-white">
-                    Plan Your Outing
-                  </h2>
-
-                  <p className="mt-2 text-sm text-white/90">
-                    Tell us your location and find amazing places nearby,
-                    personalized for you.
-                  </p>
-
-                  <div className="my-5 flex flex-wrap gap-2">
-                    <span className="rounded-full bg-white/20 px-3 py-2 text-xs font-bold text-white">
-                      📍 Your Location
-                    </span>
-                    <span className="rounded-full bg-white/20 px-3 py-2 text-xs font-bold text-white">
-                      ✨ Real Prices
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-3 pt-4 border-t border-white/20">
-                    <button className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-white text-sm font-bold text-[#ff7f6e]">
-                      Get Started <ArrowRight size={16} />
-                    </button>
-                  </div>
+                <div className="h-[258px]">
+                  <MoodCard card={moodCards[3]} />
                 </div>
               </div>
 
-              {/* Sample Plans */}
-              {plans.slice(0, 2).map((plan) => (
-                <PlanCard
-                  key={plan.id}
-                  plan={plan}
-                  isSaved={savedPlanIds.includes(plan.id)}
-                  onSave={onToggleSaved}
-                />
-              ))}
+              {/* RIGHT COLUMN */}
+              <div className="flex flex-col gap-5">
+                <div className="h-[330px]">
+                  <MoodCard card={moodCards[2]} />
+                </div>
+
+                <div className="h-[180px]">
+                  <MoodCard card={moodCards[4]} />
+                </div>
+              </div>
             </div>
           </div>
         </section>
 
-        <section
-          id="how-it-works"
-          className="scroll-mt-24 px-5 py-16 sm:px-8 sm:py-24"
-        >
-          <div data-home-reveal className="mx-auto max-w-7xl">
-            <div className="mx-auto mb-12 max-w-xl text-center">
-              <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#8f78d4]">
-                Easy as one, two, yay
-              </p>
-              <h2 className="mt-3 text-3xl font-extrabold sm:text-4xl">
-                A good day takes three little steps.
-              </h2>
-            </div>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              {[
-                {
-                  number: "01",
-                  icon: "📍",
-                  title: "Tell us your plan",
-                  copy: "Movie, shopping, event or anything else.",
-                  color: "bg-[#ffe7df]",
-                },
-                {
-                  number: "02",
-                  icon: "✨",
-                  title: "Pick your vibe",
-                  copy: "Aesthetic, foodie, romantic, budget or adventurous.",
-                  color: "bg-[#eee8ff]",
-                },
-                {
-                  number: "03",
-                  icon: "🗺️",
-                  title: "Get your whole outing",
-                  copy: "We'll build multiple ways to spend the rest of your day.",
-                  color: "bg-[#fff0ce]",
-                },
-              ].map((step) => (
-                <article
-                  key={step.number}
-                  className="rounded-[28px] bg-white p-7 shadow-[0_10px_36px_rgba(73,49,34,0.06)] transition hover:-translate-y-1"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-4xl font-extrabold text-[#dfd4cc]">
-                      {step.number}
-                    </span>
-                    <span
-                      className={`grid size-14 place-items-center rounded-[20px] text-2xl ${step.color}`}
-                    >
-                      {step.icon}
-                    </span>
-                  </div>
-                  <h3 className="mt-8 text-xl font-extrabold">{step.title}</h3>
-                  <p className="mt-2 text-sm leading-6 text-[#777]">
-                    {step.copy}
-                  </p>
-                </article>
-              ))}
-            </div>
-          </div>
+        <section id="how-it-works">
+          <HowPlanzyWork />
         </section>
+
+        <CityGallery />
 
         <section className="px-5 pb-16 sm:px-8 sm:pb-24">
           <div
