@@ -10,6 +10,7 @@ import {
 import { Link } from "react-router-dom";
 import { useLayoutEffect, useRef, useState, useEffect } from "react";
 import { gsap } from "gsap";
+import { MotionPathPlugin } from "gsap/MotionPathPlugin";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Button from "../components/Button";
 import Footer from "../components/Footer";
@@ -24,7 +25,7 @@ import CityGallery from "../components/CityGallery";
 const photo = (id, width = 900) =>
   `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${width}&q=85`;
 
-gsap.registerPlugin(ScrollTrigger);
+gsap.registerPlugin(MotionPathPlugin, ScrollTrigger);
 
 const CARD_EXIT_DURATION = 0.1;
 const CARD_EXIT_STAGGER = 0.015;
@@ -110,66 +111,58 @@ const CARD_SETS = [
   })),
 ];
 
-const preloadImage = (item) =>
-  new Promise((resolve) => {
-    const image = new Image();
-    image.onload = () => resolve(item);
-    image.onerror = () => {
-      console.error("Banner image failed to load:", item.image);
-      resolve(null);
-    };
-    image.src = item.image;
-  });
-
 function HeroCollage() {
   const [imageSets, setImageSets] = useState([]);
+  const [loadOtherSets, setLoadOtherSets] = useState(false);
   const collageRef = useRef(null);
+  const imageLoadedRef = useRef(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    const fetchImages = async () => {
+    const fetchImages = async (setIndex) => {
       try {
-        const responses = await Promise.all(
-          CARD_SETS.map(() =>
-            fetch("https://planzy.my-planzy.workers.dev/api/banner-images", {
-              signal: controller.signal,
-            }),
-          ),
+        const response = await fetch(
+          "https://planzy.my-planzy.workers.dev/api/banner-images",
+          { signal: controller.signal },
         );
-        const sets = await Promise.all(
-          responses.map(async (response) => {
-            if (!response.ok) {
-              throw new Error(
-                `Banner image request failed (${response.status})`,
-              );
+        if (!response.ok) {
+          throw new Error(`Banner image request failed (${response.status})`);
+        }
+        const data = await response.json();
+        if (!Array.isArray(data) || data.length === 0) {
+          throw new Error("Banner image response is empty or invalid");
+        }
+        const validImages = data
+          .filter((item) => typeof item.image === "string" && item.image)
+          .map((item) => {
+            if (!item.image.startsWith("https://images.unsplash.com/")) {
+              return item;
             }
-            const data = await response.json();
-            if (!Array.isArray(data) || data.length === 0) {
-              throw new Error("Banner image response is empty or invalid");
-            }
-            const validImages = data.filter(
-              (item) => typeof item.image === "string" && item.image,
-            );
-            const loaded = (
-              await Promise.all(validImages.map(preloadImage))
-            ).filter(Boolean);
-            if (!loaded.length) {
-              throw new Error("No banner images could be loaded");
-            }
-            return CARD_PLACEMENTS.map(
-              (_, index) => loaded[index % loaded.length],
-            );
-          }),
+            const imageUrl = new URL(item.image);
+            imageUrl.searchParams.set("w", "240");
+            imageUrl.searchParams.set("q", "75");
+            return { ...item, image: imageUrl.toString() };
+          });
+        if (!validImages.length) {
+          throw new Error("Banner image response has no valid images");
+        }
+        const images = CARD_PLACEMENTS.map(
+          (_, index) => validImages[index % validImages.length],
         );
         if (!controller.signal.aborted) {
-          setImageSets(sets);
+          setImageSets((previous) => {
+            if (!previous.length) return CARD_SETS.map(() => images);
+            return previous.map((set, index) =>
+              index === setIndex && index !== 0 ? images : set,
+            );
+          });
         }
       } catch (error) {
         if (!controller.signal.aborted)
           console.error("Banner images failed", error);
       }
     };
-    fetchImages();
+    CARD_SETS.forEach((_, index) => fetchImages(index));
     return () => controller.abort();
   }, []);
 
@@ -193,6 +186,13 @@ function HeroCollage() {
       });
 
       media.add("(prefers-reduced-motion: no-preference)", () => {
+        let entranceActive = false;
+        let entranceFinished = false;
+        let cycleStarted = false;
+        let settledCount = 0;
+        const settledCards = new WeakSet();
+        const entranceTweens = new Map();
+        const startedCards = new WeakSet();
         const floatCards = (cards) => {
           cards.forEach((card) => {
             const index = Number(card.dataset.card);
@@ -212,8 +212,7 @@ function HeroCollage() {
             });
           });
         };
-        floatCards(sets[0]);
-        const timeline = gsap.timeline({ repeat: -1 });
+        const timeline = gsap.timeline({ repeat: -1, paused: true });
         CARD_SETS.forEach((_, index) => {
           const current = sets[index];
           const next = sets[(index + 1) % sets.length];
@@ -227,6 +226,11 @@ function HeroCollage() {
           timeline.call(
             () => {
               gsap.killTweensOf(current.map((card) => card.firstElementChild));
+              if (index === 0 && entranceActive) {
+                entranceActive = false;
+                entranceTweens.forEach((tween) => tween.kill());
+                gsap.set(current, { x: 0, y: 0 });
+              }
             },
             [],
             exitStart,
@@ -271,19 +275,115 @@ function HeroCollage() {
             enterStart,
           );
         });
-        return () =>
+
+        const sectionBounds = collageRef.current.getBoundingClientRect();
+        const dotBounds = collageRef.current
+          .querySelector("[data-collage-dot]")
+          .getBoundingClientRect();
+        const origin = {
+          x: dotBounds.left - sectionBounds.left,
+          y: dotBounds.top - sectionBounds.top,
+        };
+        const offset = (card) => {
+          const { x, y } = placement(card);
+          return {
+            x: origin.x - (x / 100) * sectionBounds.width,
+            y: origin.y - (y / 100) * sectionBounds.height,
+          };
+        };
+        const radialOrder = [...sets[0]].sort((a, b) => {
+          const angle = (card) => {
+            const { x, y } = offset(card);
+            return Math.atan2(-y, -x);
+          };
+          return angle(a) - angle(b);
+        });
+        gsap.set(sets[0], { opacity: 0, scale: 0 });
+        const startCycle = (timedOut = false) => {
+          if (
+            cycleStarted ||
+            !entranceFinished ||
+            (!timedOut && settledCount < sets[0].length)
+          ) {
+            return;
+          }
+          cycleStarted = true;
+          setLoadOtherSets(true);
+          timeline.play();
+        };
+        const animateImage = (image) => {
+          const card = image.parentElement;
+          if (!entranceActive || card.dataset.set !== "0") {
+            return;
+          }
+          if (!settledCards.has(card)) {
+            settledCards.add(card);
+            settledCount += 1;
+          }
+          startCycle();
+          if (!image.naturalWidth || startedCards.has(card)) return;
+          startedCards.add(card);
+          const { x, y } = offset(card);
+          context.add(() => {
+            const tween = gsap.fromTo(
+              card,
+              { x, y, opacity: 0, scale: 0 },
+              {
+                motionPath: {
+                  path: [
+                    { x, y },
+                    { x: x * 0.5 - y * 0.2, y: y * 0.5 + x * 0.2 },
+                    { x: 0, y: 0 },
+                  ],
+                  curviness: 1.3,
+                },
+                opacity: placement(card).opacity,
+                scale: placement(card).scale,
+                duration: 1,
+                delay: radialOrder.indexOf(card) * 0.008,
+                ease: "power2.out",
+              },
+            );
+            entranceTweens.set(card, tween);
+          });
+        };
+        imageLoadedRef.current = animateImage;
+        const entrance = gsap.timeline({
+          scrollTrigger: {
+            trigger: collageRef.current,
+            start: "top 90%",
+            once: true,
+          },
+          onStart: () => {
+            entranceActive = true;
+            context.add(() => gsap.delayedCall(15, () => startCycle(true)));
+            sets[0].forEach((card) => {
+              const image = card.firstElementChild;
+              if (image.complete) animateImage(image);
+            });
+          },
+          onComplete: () => {
+            floatCards(sets[0]);
+            entranceFinished = true;
+            startCycle();
+          },
+        });
+        entrance.to({}, { duration: 1.3 });
+        return () => {
+          imageLoadedRef.current = null;
           gsap.killTweensOf(sets.flat().map((card) => card.firstElementChild));
+        };
       });
       return () => media.revert();
     }, collageRef);
 
     return () => context.revert();
-  }, [imageSets]);
+  }, [imageSets.length]);
 
   return (
     <div
       ref={collageRef}
-      className="relative h-screen w-full overflow-hidden bg-white"
+      className="relative h-screen w-full overflow-x-hidden"
     >
       {/* Background images container */}
       <div
@@ -296,7 +396,7 @@ function HeroCollage() {
               const card = CARD_SETS[setIndex][index];
               return (
                 <div
-                  key={`${item.id}-${index}`}
+                  key={index}
                   data-card={index}
                   data-set={setIndex}
                   className="absolute"
@@ -310,10 +410,23 @@ function HeroCollage() {
                   }}
                 >
                   <img
-                    src={item.image}
+                    key={item.image}
+                    src={
+                      setIndex === 0 || loadOtherSets ? item.image : undefined
+                    }
                     alt=""
+                    onLoad={(event) => {
+                      const image = event.currentTarget;
+                      image.style.visibility = "visible";
+                      imageLoadedRef.current?.(image);
+                    }}
+                    onError={(event) => {
+                      console.error("Banner image failed to load:", item.image);
+                      imageLoadedRef.current?.(event.currentTarget);
+                    }}
                     className="size-full object-cover"
                     style={{
+                      visibility: "hidden",
                       borderRadius: "12px",
                       boxShadow: "0 8px 20px rgba(0, 0, 0, 0.15)",
                       filter: `blur(${card.blur}px)`,
@@ -327,11 +440,18 @@ function HeroCollage() {
           </div>
         ))}
       </div>
-
       {/* Center text overlay */}
       <div className="absolute inset-0 z-20 flex flex-col items-center justify-center pointer-events-none">
         <h1 className="max-w-4xl text-5xl sm:text-7xl font-bold tracking-tight text-center leading-tight">
-          Your next great outing starts here.
+          Your next great outing starts here
+          <span className="relative">
+            .
+            <span
+              data-collage-dot
+              aria-hidden="true"
+              className="absolute bottom-[0.2em] left-1/2"
+            />
+          </span>
         </h1>
         <p className="mt-6 max-w-xl text-base sm:text-lg text-center text-gray-600">
           Discover places, find your vibe, and more of every day.
@@ -449,14 +569,10 @@ export default function Home({ savedPlanIds, onToggleSaved }) {
         <section className="relative w-full min-h-screen">
           <div data-hero-visual>
             <HeroCollage />
+            <div className="mx-auto max-w-7xl px-5 py-8 sm:px-8 sm:py-14 gradient-bg">
+              <PlannerCard />
+            </div>
           </div>
-        </section>
-
-        <section
-          data-home-reveal
-          className="mx-auto max-w-7xl scroll-mt-28 px-5 py-8 sm:px-8 sm:py-14"
-        >
-          <PlannerCard />
         </section>
 
         <section

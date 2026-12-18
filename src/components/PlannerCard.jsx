@@ -41,16 +41,7 @@ const PlannerCard = () => {
   };
 
   return (
-    <section className="grid grid-cols-1 gap-6 sm:grid-cols-[2fr_3fr] sm:p-8 ">
-      <div className="space-y-4">
-        <h2 className="text-2xl font-extrabold text-[#38322f] sm:text-4xl">
-          Where are we going today?
-        </h2>
-        <p>
-          Drop in your anchor plan and your mood. We'll map the stops around it-
-          timed so you never rush or backtrack.
-        </p>
-      </div>
+    <section className=" sm:p-8 ">
       {/* Heading */}
       <div className="scroll-mt-28 rounded-[30px] bg-white p-5 shadow-[0_20px_70px_rgba(83,55,39,0.09)] sm:p-8">
         <div
