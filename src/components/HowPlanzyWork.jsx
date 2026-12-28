@@ -10,6 +10,9 @@ const steps = [
     category: "Aesthetic",
     stops: "1 starting point",
     route: "Find your starting point",
+    image:
+      "https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?auto=format&fit=crop&w=1200&q=85",
+    imageAlt: "A welcoming cafe for the start of an outing",
   },
   {
     number: "02",
@@ -20,6 +23,9 @@ const steps = [
     category: "Explore",
     stops: "3 nearby places",
     route: "Discover your next stop",
+    image:
+      "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=1200&q=85",
+    imageAlt: "A restaurant to discover on the next stop",
   },
   {
     number: "03",
@@ -30,48 +36,14 @@ const steps = [
     category: "Complete",
     stops: "4 stops · 18 min total travel",
     route: "Your complete outing",
+    image:
+      "https://images.unsplash.com/photo-1519608487953-e999c86e7455?auto=format&fit=crop&w=1200&q=85",
+    imageAlt: "An evening sky to finish an outing",
   },
 ];
 
 const HowPlanzyWork = () => {
-  const [images, setImages] = useState([]);
   const [activeStep, setActiveStep] = useState(0);
-
-  // Fetch images from the existing Planzy API
-  useEffect(() => {
-    const controller = new AbortController();
-
-    const fetchImages = async () => {
-      try {
-        const response = await fetch(
-          "https://planzy.my-planzy.workers.dev/api/banner-images",
-          { signal: controller.signal },
-        );
-
-        if (!response.ok) {
-          throw new Error("Unable to fetch banner images");
-        }
-
-        const data = await response.json();
-
-        if (Array.isArray(data)) {
-          const validImages = data.filter(
-            (item) => typeof item.image === "string" && item.image,
-          );
-
-          setImages(validImages);
-        }
-      } catch (error) {
-        if (error.name !== "AbortError") {
-          console.error("Planzy images failed to load:", error);
-        }
-      }
-    };
-
-    fetchImages();
-
-    return () => controller.abort();
-  }, []);
 
   // Automatically switch steps every 4 seconds
   useEffect(() => {
@@ -83,8 +55,6 @@ const HowPlanzyWork = () => {
   }, []);
 
   const currentStep = steps[activeStep];
-  const activeImage =
-    images.length > 0 ? images[activeStep % images.length] : null;
 
   return (
     <section className="bg-[#292622] px-5 py-16 text-[#f7f3ed] sm:px-0 sm:py-24">
@@ -159,15 +129,12 @@ const HowPlanzyWork = () => {
           {/* RIGHT SIDE — VISUAL CARD */}
           <div className="lg:pt-[72px]">
             <div className="relative min-h-[400px] overflow-hidden rounded-2xl bg-[#f7f3ed] sm:min-h-[480px] lg:min-h-[540px]">
-              {/* API image */}
-              {activeImage && (
-                <img
-                  key={activeImage.image}
-                  src={activeImage.image}
-                  alt={currentStep.imageTitle}
-                  className="absolute inset-0 h-full w-full object-cover animate-fade-in"
-                />
-              )}
+              <img
+                key={currentStep.image}
+                src={currentStep.image}
+                alt={currentStep.imageAlt}
+                className="absolute inset-0 h-full w-full object-cover animate-fade-in"
+              />
 
               <span className="absolute left-5 top-5 z-10 rounded-full bg-[#ff8b7d] px-4 py-2 text-xs font-semibold text-[#292622]">
                 {currentStep.category}
