@@ -19,6 +19,11 @@ import PlanOutingModal from "../components/PlanOutingModal";
 import { plans } from "../data/mockData";
 import HowPlanzyWork from "../components/HowPlanzyWork";
 import CityGallery from "../components/CityGallery";
+import aestheticDaysImage from "../assets/aesthetic-days.jpg";
+import foodAdventureImage from "../assets/food-adventure.jpg";
+import dateNightImage from "../assets/date-night.jpg";
+import chillEveningImage from "../assets/chill-evening.jpg";
+import funWithFriendsImage from "../assets/fun-with-frnds.jpg";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -109,35 +114,35 @@ export default function Home({ savedPlanIds, onToggleSaved }) {
       title: "Aesthetic Days",
       description: "Design spaces, pour-overs & galleries",
       bgColor: "bg-[#ebe6fa]",
-      image: "src/assets/aesthetic-days.jpg",
+      image: aestheticDaysImage,
       tags: ["Creative", "Relaxing"],
     },
     {
       title: "Foodie Adventures",
       description: "Tasting rooms & neighborhood kitchens",
       bgColor: "bg-[#e9d9cf]",
-      image: "src/assets/food-adventure.jpg",
+      image: foodAdventureImage,
       tags: ["Tasty", "Social"],
     },
     {
       title: "Date Nights",
       description: "Candlelit tables & lively rooftops",
       bgColor: "bg-[#e9d9cf]",
-      image: "src/assets/date-night.jpg",
+      image: dateNightImage,
       tags: ["Romantic", "Intimate"],
     },
     {
       title: "Chill Evenings",
       description: "Breezy sea-faces & unhurried lounges",
       bgColor: "bg-[#f8f7f3]",
-      image: "src/assets/chill-evening.jpg",
+      image: chillEveningImage,
       tags: ["Relaxing", "Cozy"],
     },
     {
       title: "Fun with Friends",
       description: "Gigs, arcade bars & late desserts",
       bgColor: "bg-[#f0ede7]",
-      image: "src/assets/fun-with-frnds.jpg",
+      image: funWithFriendsImage,
       tags: ["Energetic", "Social"],
     },
   ];
