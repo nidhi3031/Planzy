@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
+import { Swiper, SwiperSlide } from "swiper/react";
 
 const galleryItems = [
   {
@@ -30,24 +31,12 @@ const galleryItems = [
 ];
 
 const CityGallery = () => {
-  const trackRef = useRef(null);
+  const swiperRef = useRef(null);
   const [activeButton, setActiveButton] = useState(null);
 
-  // Move carousel left or right
   const scrollCarousel = (direction) => {
-    if (!trackRef.current) return;
-
-    const card = trackRef.current.querySelector("article");
-
-    if (!card) return;
-
-    const cardWidth = card.offsetWidth;
-    const gap = 16;
-
-    trackRef.current.scrollBy({
-      left: direction * (cardWidth + gap),
-      behavior: "smooth",
-    });
+    if (direction < 0) swiperRef.current?.slidePrev();
+    else swiperRef.current?.slideNext();
   };
 
   return (
@@ -56,7 +45,7 @@ const CityGallery = () => {
         {/* Heading and carousel controls */}
         <div className="mb-8 flex items-end justify-between gap-4 px-5 sm:mb-10 ">
           <div>
-            <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-[#77716a]">
+            <p className="text-xs font-medium uppercase tracking-[0.16em] text-[#77716a]">
               Horizontal scroll gallery
             </p>
 
@@ -100,39 +89,47 @@ const CityGallery = () => {
         </div>
 
         {/* Carousel */}
-        <div
-          ref={trackRef}
-          className="flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain px-5 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:px-8"
-        >
-          {galleryItems.map((item, index) => (
-            <article
-              key={item.title}
-              className="group relative h-[480px] w-[260px] shrink-0 snap-start overflow-hidden rounded-xl border border-[#ded8cf] bg-[#e7e1d9] sm:h-[320px] sm:w-[300px] md:h-[400px] md:w-[340px]"
-            >
-              {/* Image */}
-              <img
-                src={item.image}
-                alt={item.title}
-                loading="lazy"
-                className="absolute inset-0 size-full object-cover transition-transform duration-700 group-hover:scale-105"
-              />
+        <div className="px-5 pb-3 sm:px-8">
+          <Swiper
+            className="!overflow-visible"
+            onSwiper={(swiper) => {
+              swiperRef.current = swiper;
+            }}
+            slidesPerView="auto"
+            spaceBetween={16}
+          >
+            {galleryItems.map((item, index) => (
+              <SwiperSlide
+                key={item.title}
+                className="!w-[260px] sm:!w-[300px] md:!w-[340px]"
+              >
+                <article className="group relative h-[480px] w-full overflow-hidden rounded-xl border border-[#ded8cf] bg-[#e7e1d9] sm:h-[320px] md:h-[400px]">
+                  {/* Image */}
+                  <img
+                    src={item.image}
+                    alt={item.title}
+                    loading="lazy"
+                    className="absolute inset-0 size-full object-cover transition-transform duration-700 group-hover:scale-105"
+                  />
 
-              {/* Bottom gradient */}
-              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
+                  {/* Bottom gradient */}
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
 
-              {/* Card content */}
-              <div className="absolute inset-x-0 bottom-0 z-10 p-5 sm:p-6">
-                <p className="mb-2 text-[9px] uppercase tracking-[0.14em] text-white/70">
-                  {String(index + 1).padStart(2, "0")} /{" "}
-                  {String(galleryItems.length).padStart(2, "0")}
-                </p>
+                  {/* Card content */}
+                  <div className="absolute inset-x-0 bottom-0 z-10 p-5 sm:p-6">
+                    <p className="mb-2 text-xs uppercase tracking-[0.14em] text-white/70">
+                      {String(index + 1).padStart(2, "0")} /{" "}
+                      {String(galleryItems.length).padStart(2, "0")}
+                    </p>
 
-                <h3 className="font-serif text-xl font-semibold text-white sm:text-2xl">
-                  {item.title}
-                </h3>
-              </div>
-            </article>
-          ))}
+                    <h3 className="font-serif text-xl font-semibold text-white sm:text-2xl">
+                      {item.title}
+                    </h3>
+                  </div>
+                </article>
+              </SwiperSlide>
+            ))}
+          </Swiper>
         </div>
       </div>
     </section>

@@ -69,7 +69,7 @@ export default function PlanDetails({ savedPlanIds, savedLivePlans, onToggleSave
           <div className="absolute inset-0 bg-linear-to-r from-[#211b18]/80 via-[#211b18]/55 to-transparent" />
 
           <div className="relative max-w-3xl px-6 py-12 text-white sm:px-10 sm:py-16">
-            <span className="rounded-full bg-white/20 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider backdrop-blur">
+            <span className="rounded-full bg-white/20 px-3 py-1.5 text-xs font-extrabold uppercase tracking-wider backdrop-blur">
               {originalPlan.vibe.join(" . ")}
             </span>
 
@@ -83,28 +83,28 @@ export default function PlanDetails({ savedPlanIds, savedLivePlans, onToggleSave
             {!originalPlan.image && <p className="mt-2 text-xs text-white/80">Illustrative image</p>}
 
             <div className="mt-7 grid max-w-2xl grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="flex items-center gap-2 rounded-2xl bg-white/15 px-3 py-3 text-[11px] font-bold backdrop-blur">
+              <div className="flex items-center gap-2 rounded-2xl bg-white/15 px-3 py-3 text-xs font-bold backdrop-blur">
                 <span className="text-[#ffd88a]">
                   <Clock3 size={15} />
                 </span>
                 {originalPlan.duration}
               </div>
 
-              <div className="flex items-center gap-2 rounded-2xl bg-white/15 px-3 py-3 text-[11px] font-bold backdrop-blur">
+              <div className="flex items-center gap-2 rounded-2xl bg-white/15 px-3 py-3 text-xs font-bold backdrop-blur">
                 <span className="text-[#ffd88a]">
                   <CarFront size={15} />
                 </span>
                 {originalPlan.travelTime}
               </div>
 
-              <div className="flex items-center gap-2 rounded-2xl bg-white/15 px-3 py-3 text-[11px] font-bold backdrop-blur">
+              <div className="flex items-center gap-2 rounded-2xl bg-white/15 px-3 py-3 text-xs font-bold backdrop-blur">
                 <span className="text-[#ffd88a]">
                   <Sparkles size={15} />
                 </span>
                 {resultPlan && "Est. "}{originalPlan.price} Budget
               </div>
 
-              <div className="flex items-center gap-2 rounded-2xl bg-white/15 px-3 py-3 text-[11px] font-bold backdrop-blur">
+              <div className="flex items-center gap-2 rounded-2xl bg-white/15 px-3 py-3 text-xs font-bold backdrop-blur">
                 <span className="text-[#ffd88a]">
                   <MapPin size={15} />
                 </span>

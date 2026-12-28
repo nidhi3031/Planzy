@@ -9,10 +9,10 @@ export default function PlaceCard({ place, onClick, selected = false }) {
           alt={place.name}
           className="size-full object-cover transition duration-500 group-hover:scale-105"
         />
-        <span className="absolute left-3 top-3 rounded-full bg-white/90 px-3 py-1.5 text-[10px] font-extrabold text-[#514943] backdrop-blur">
+        <span className="absolute left-3 top-3 rounded-full bg-white/90 px-3 py-1.5 text-xs font-extrabold text-[#514943] backdrop-blur">
           {place.category}
         </span>
-        <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1.5 text-[10px] font-extrabold text-[#514943]">
+        <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1.5 text-xs font-extrabold text-[#514943]">
           <Star size={12} className="fill-[#f5bd50] text-[#f5bd50]" />
           {place.rating}
         </span>
@@ -32,13 +32,13 @@ export default function PlaceCard({ place, onClick, selected = false }) {
             {(place.tags || []).slice(0, 2).map((tag) => (
               <span
                 key={tag}
-                className="rounded-full bg-[#f5f0eb] px-2.5 py-1 text-[9px] font-bold text-[#766c64]"
+                className="rounded-full bg-[#f5f0eb] px-2.5 py-1 text-xs font-bold text-[#766c64]"
               >
                 {tag}
               </span>
             ))}
           </div>
-          <span className="inline-flex shrink-0 items-center gap-1 text-[10px] font-semibold text-[#8b8179]">
+          <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#8b8179]">
             <MapPin size={12} />
             {place.distance}
           </span>

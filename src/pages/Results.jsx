@@ -137,7 +137,7 @@ export default function Results({ savedPlanIds, onToggleSaved }) {
             </span>
 
             <div className="flex-1">
-              <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#a66b61]">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-[#a66b61]">
                 Your Outing Details
               </p>
 

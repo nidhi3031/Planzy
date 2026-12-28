@@ -2,7 +2,7 @@ import { ArrowUpRight, Camera, Sparkles } from "lucide-react";
 import { Link } from "react-router-dom";
 
 const footerLinks = [
-  { label: "Explore", to: "/#examples" },
+  { label: "Explore", to: "/explore" },
   { label: "Saved Plans", to: "/saved" },
   { label: "How it works", to: "/how-it-works" },
 ];

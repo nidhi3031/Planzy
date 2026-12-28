@@ -7,9 +7,6 @@ const steps = [
     title: "You already have one activity in mind.",
     description:
       "Maybe it's an 8:00 PM concert in Worli, a movie at PVR, or an exhibition in Kala Ghoda. Drop that anchor into Planzy.",
-    imageTitle: "Start with one idea.",
-    imageDescription:
-      "Every memorable day begins with something that excites you.",
     category: "Aesthetic",
     stops: "1 starting point",
     route: "Find your starting point",
@@ -20,9 +17,6 @@ const steps = [
     title: "We surface what's worth visiting nearby.",
     description:
       "Planzy scans cafes, sea-facing dining rooms, photo spots, and hidden gems within your preferred travel radius and budget.",
-    imageTitle: "Discover what's nearby.",
-    imageDescription:
-      "Explore places that turn a simple plan into a full experience.",
     category: "Explore",
     stops: "3 nearby places",
     route: "Discover your next stop",
@@ -33,9 +27,6 @@ const steps = [
     title: "Everything connects into one seamless route.",
     description:
       "Walk out with a timed itinerary—Concert → Aesthetic Cafe → Sea-facing Restaurant → Night Walk—ready to save or share.",
-    imageTitle: "Your day, beautifully connected.",
-    imageDescription:
-      "One seamless route. More time enjoying, less time planning.",
     category: "Complete",
     stops: "4 stops · 18 min total travel",
     route: "Your complete outing",
@@ -104,7 +95,7 @@ const HowPlanzyWork = () => {
           <div>
             {/* Heading */}
             <div>
-              <p className="mb-4 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#ff8b7d]">
+              <p className="mb-4 text-xs font-semibold uppercase tracking-[0.16em] text-[#ff8b7d]">
                 How Planzy Works
               </p>
 
@@ -136,7 +127,7 @@ const HowPlanzyWork = () => {
                     {/* Step content */}
                     <div className="min-w-0 flex-1 pb-1">
                       <p
-                        className={`mb-2 text-[9px] font-medium tracking-[0.12em] transition-colors duration-500 ${
+                        className={`mb-2 text-xs font-medium tracking-[0.12em] transition-colors duration-500 ${
                           isActive ? "text-[#ff8b7d]" : "text-white/45"
                         }`}
                       >
@@ -166,8 +157,8 @@ const HowPlanzyWork = () => {
           </div>
 
           {/* RIGHT SIDE — VISUAL CARD */}
-          <div className="lg:pt-[120px]">
-            <div className="relative min-h-[360px] overflow-hidden rounded-2xl bg-[#f7f3ed] sm:min-h-[440px] lg:min-h-[480px]">
+          <div className="lg:pt-[72px]">
+            <div className="relative min-h-[400px] overflow-hidden rounded-2xl bg-[#f7f3ed] sm:min-h-[480px] lg:min-h-[540px]">
               {/* API image */}
               {activeImage && (
                 <img
@@ -178,35 +169,18 @@ const HowPlanzyWork = () => {
                 />
               )}
 
+              <span className="absolute left-5 top-5 z-10 rounded-full bg-[#ff8b7d] px-4 py-2 text-xs font-semibold text-[#292622]">
+                {currentStep.category}
+              </span>
+
               {/* Image overlay */}
               <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent" />
 
               {/* Card bottom content */}
               <div className="absolute inset-x-0 bottom-0 z-10 p-5 text-white sm:p-7">
-                <p className="mb-2 text-[9px] font-medium uppercase tracking-[0.14em] text-white/75">
-                  {currentStep.imageTitle}
+                <p className="text-base font-medium sm:text-lg">
+                  {currentStep.stops}
                 </p>
-
-                <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-                  <div>
-                    <h3 className="max-w-md text-2xl leading-tight sm:text-3xl">
-                      {currentStep.imageDescription}
-                    </h3>
-
-                    <p className="mt-3 text-[9px] font-medium uppercase tracking-[0.12em] text-white/65">
-                      STICKY VISUAL ANCHOR · WHOLE ROUTE
-                    </p>
-
-                    <p className="mt-1 text-base font-medium sm:text-lg">
-                      {currentStep.stops}
-                    </p>
-                  </div>
-
-                  {/* Category badge */}
-                  <span className="w-fit shrink-0 rounded-full bg-[#ff8b7d] px-4 py-2 text-[10px] font-semibold text-[#292622]">
-                    {currentStep.category}
-                  </span>
-                </div>
               </div>
             </div>
           </div>

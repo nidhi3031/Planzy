@@ -3,15 +3,17 @@ import { Heart, Menu, Sparkles, UserRound, X } from "lucide-react";
 import { Link, NavLink } from "react-router-dom";
 
 const navItems = [
-  { label: "Explore", to: "/#examples" },
+  { label: "Explore", to: "/explore" },
   { label: "How it works", to: "/how-it-works" },
   { label: "Saved", to: "/saved" },
 ];
 
-export default function Navbar() {
+export default function Navbar({ overlay = false }) {
   const [menuOpen, setMenuOpen] = useState(false);
   return (
-    <header className="sticky top-0 z-40 px-4 pt-3 sm:px-7">
+    <header
+      className={`${overlay ? "absolute inset-x-0 top-0 z-50 pt-5" : "sticky top-0 z-40 pt-3"} px-4 sm:px-7`}
+    >
       <div className="mx-auto flex max-w-7xl items-center justify-between rounded-full border border-white/80 bg-[#fffaf6]/90 px-4 py-2.5 shadow-[0_8px_30px_rgba(70,47,34,0.07)] backdrop-blur-xl sm:px-6">
         <Link
           to="/"

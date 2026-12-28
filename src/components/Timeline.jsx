@@ -37,7 +37,7 @@ export default function Timeline({ places }) {
                 <span className="text-xs font-extrabold text-[#ff7f6e]">
                   {place.time}
                 </span>
-                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#938981]">
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#938981]">
                   <Clock3 size={12} />
                   {index === 0 ? "Your plan" : "Suggested stop"}
                 </span>

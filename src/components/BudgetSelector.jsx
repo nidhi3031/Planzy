@@ -16,7 +16,7 @@ export default function BudgetSelector({ value, onChange }) {
             className={`rounded-2xl px-3 py-3 text-left transition ${value === budget.value ? "bg-[#ffe7df] text-[#8b3f35] ring-1 ring-[#ffb8a9]" : "bg-[#fff7f1] text-[#504944] hover:bg-[#fff0e9]"}`}
           >
             <span className="block font-extrabold">{budget.value}</span>
-            <span className="mt-1 block text-[10px] font-medium opacity-75">
+            <span className="mt-1 block text-xs font-medium opacity-75">
               {budget.description}
             </span>
           </button>

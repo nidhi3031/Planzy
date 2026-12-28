@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
+import Explore from "./pages/Explore";
 import Home from "./pages/Home";
 import HowItWorks from "./pages/HowItWorks";
 import NotFound from "./pages/NotFound";
@@ -64,6 +65,7 @@ function App() {
             <Home savedPlanIds={savedPlanIds} onToggleSaved={toggleSavedPlan} />
           }
         />
+        <Route path="/explore" element={<Explore />} />
         <Route
           path="/results"
           element={
