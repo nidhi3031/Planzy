@@ -19,7 +19,7 @@ export default function Footer() {
             <span className="grid size-9 place-items-center rounded-full bg-[#ff7f6e]">
               <Sparkles size={17} />
             </span>
-            AfterPlan ✦
+            Planzy ✦
           </Link>
           <p className="mt-4 max-w-xs text-sm leading-6 text-white/65">
             Turn one plan into an entire day worth remembering.
@@ -61,7 +61,7 @@ export default function Footer() {
       </div>
       <p className="mx-auto mt-6 max-w-7xl text-xs text-white/40">
         Made for the plans that turn into stories. © {new Date().getFullYear()}{" "}
-        AfterPlan
+        Planzy
       </p>
     </footer>
   );

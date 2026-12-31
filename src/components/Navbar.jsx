@@ -18,12 +18,12 @@ export default function Navbar({ overlay = false }) {
         <Link
           to="/"
           className="flex items-center gap-2 text-lg font-extrabold text-[#292522]"
-          aria-label="AfterPlan home"
+          aria-label="Planzy home"
         >
           <span className="grid size-9 place-items-center rounded-full bg-[#ff7f6e] text-white">
             <Sparkles size={17} fill="currentColor" />
           </span>
-          AfterPlan<span className="text-[#ff7f6e]">✦</span>
+          Planzy<span className="text-[#ff7f6e]">✦</span>
         </Link>
         <nav
           className="hidden items-center gap-8 md:flex"
