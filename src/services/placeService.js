@@ -73,6 +73,7 @@ const CATEGORIES = [
   "commercial.shopping_mall",
   "commercial.marketplace",
   "catering.cafe",
+  "catering.coffee_shop",
   "catering.restaurant",
   "catering.fast_food",
   "catering.ice_cream",
@@ -161,6 +162,11 @@ const ACTIVITY_CATEGORY_SEARCHES = {
   Shopping: ["commercial.shopping_mall", "commercial.marketplace"],
   Restaurant: ["catering.cafe", "catering.restaurant", "catering.fast_food", "catering.ice_cream"],
   Concert: ["entertainment.culture.theatre"],
+  Café: ["catering.cafe", "catering.coffee_shop", "catering.fast_food"],
+  Adventure: ["sport", "natural", "entertainment.activity_park"],
+  Dining: ["catering.restaurant", "catering.cafe", "catering.fast_food"],
+  Explore: ["tourism", "natural", "leisure"],
+  Event: ["entertainment.culture.theatre", "activity.events_venue"],
 };
 const GENERIC_NAME_PARTS = [
   "cross",
@@ -200,6 +206,7 @@ const aliasLocationText = (value) =>
   (value || "")
     .toLowerCase()
     .replace(/\b(peonix|phenix|pheonix|ponix)\b/g, "phoenix")
+    .replace(/\bncpa\b/g, "national centre for the performing arts")
     .replace(/\bmarketcity\b/g, "market city")
     .replace(/\bphoenix\s+mall\b/g, "phoenix market city")
     .replace(/\s+/g, " ")
@@ -207,7 +214,7 @@ const aliasLocationText = (value) =>
 
 export const locationAliasCandidates = (location) => {
   const alias = aliasLocationText(location);
-  const candidates = [location.trim(), alias];
+  const candidates = [alias, location.trim()];
   const original = (location || "")
     .toLowerCase()
     .replace(/\s+/g, " ")
@@ -216,7 +223,13 @@ export const locationAliasCandidates = (location) => {
     /\b(peonix|phenix|pheonix|ponix|phoenix)\b/.test(original) &&
     /\bmall\b/.test(original);
   if (phoenixMall) {
-    candidates.unshift("phoenix market city kurla");
+    candidates.splice(
+      0,
+      candidates.length,
+      "phoenix market city kurla",
+      location.trim(),
+      alias,
+    );
   }
   return [...new Set(candidates.filter(Boolean))];
 };
@@ -238,6 +251,32 @@ const selectedVenueCategoryMatches = (activity, origin) => {
       type === "fast_food";
   }
   if (activity === "Concert") return type === "theatre" || type === "concert_hall";
+  if (activity === "Café") {
+    return category === "amenity" ||
+      category === "catering" ||
+      type === "cafe" ||
+      type === "coffee_shop" ||
+      type === "fast_food" ||
+      type === "restaurant";
+  }
+  if (activity === "Adventure") {
+    return category === "sport" ||
+      category === "natural" ||
+      type === "activity_park" ||
+      type === "climbing" ||
+      type === "camp_site";
+  }
+  if (activity === "Dining") {
+    return type === "restaurant" ||
+      type === "cafe" ||
+      type === "fast_food";
+  }
+  if (activity === "Explore") {
+    return category === "tourism" ||
+      category === "natural" ||
+      category === "leisure";
+  }
+  if (activity === "Event") return type === "theatre" || type === "events_venue";
   return false;
 };
 
@@ -297,7 +336,7 @@ export const createSelectedVenueAnchor = (planner, origin) => {
   };
 };
 
-export const getLocationCoordinates = async (location) => {
+export const getLocationCoordinates = async (location, signal) => {
   if (!location?.trim()) throw new Error("Please enter a location.");
   const cacheKey = `location:${location.trim().toLowerCase()}`;
   const cached = apiCache.get(cacheKey);
@@ -306,15 +345,38 @@ export const getLocationCoordinates = async (location) => {
   let data;
   const candidates = locationAliasCandidates(location);
   for (const candidate of candidates) {
-    const url = `${NOMINATIM_URL}/search?format=jsonv2&limit=5&addressdetails=1&q=${encodeURIComponent(candidate)}`;
+    const workerUrl = `/api/geocode?q=${encodeURIComponent(candidate)}`;
+    const directUrl = `${NOMINATIM_URL}/search?format=jsonv2&limit=5&addressdetails=1&q=${encodeURIComponent(candidate)}`;
     try {
-      const candidateData = await apiClientWithRetry(url, { maxRetries: 1 });
+      let candidateData;
+      try {
+        candidateData = await apiClientWithRetry(workerUrl, {
+          maxRetries: 0,
+          signal,
+        });
+      } catch (workerError) {
+        candidateData = await apiClientWithRetry(directUrl, {
+          maxRetries: 1,
+          signal,
+        });
+      }
       if (Array.isArray(candidateData) && candidateData.length) {
         const query = compactNormalized(aliasLocationText(location));
         const exactNameMatches = candidateData.filter((item) => {
           const name = compactNormalized(aliasLocationText(item.name));
           return name && (name.includes(query) || query.includes(name));
         });
+        const exactNormalizedMatches = exactNameMatches.filter(
+          (item) =>
+            compactNormalized(aliasLocationText(item.name)) === query,
+        );
+        const exactLocalities = new Set(
+          exactNormalizedMatches
+            .map((item) => compactNormalized(
+              aliasLocationText(item.display_name || item.name || ""),
+            ))
+            .filter(Boolean),
+        );
         const preferredType = /mall/.test(query)
           ? "mall"
           : /cinema|pvr|inox|theatre/.test(query)
@@ -328,7 +390,9 @@ export const getLocationCoordinates = async (location) => {
           preferredType === "mall" && item.category === "shop",
         ) || exactNameMatches[0] || candidateData[0];
         data = [preferred];
-        data.ambiguous = exactNameMatches.length > 1;
+        data.ambiguous =
+          exactNormalizedMatches.length > 1 &&
+          exactLocalities.size > 1;
         break;
       }
     } catch (error) {
@@ -374,7 +438,7 @@ export const walkingRadius = (travelTime) => {
   return match ? Number(match[1]) * 1000 / 12 : 3000;
 };
 
-export const getNearbyPlaces = async (lat, lon, radius = 3000, activity = "") => {
+export const getNearbyPlaces = async (lat, lon, radius = 3000, activity = "", signal) => {
   if (!GEOAPIFY_API_KEY) throw new Error("Geoapify API key is missing.");
   const cacheKey = `places:${lat}:${lon}:${radius}:${activity || "all"}`;
   const cached = apiCache.get(cacheKey);
@@ -389,6 +453,7 @@ export const getNearbyPlaces = async (lat, lon, radius = 3000, activity = "") =>
   const data = await apiClientWithRetry(`${GEOAPIFY_URL}?${categoryParams}`, {
     timeout: 20000,
     maxRetries: 1,
+    signal,
   });
   if (!Array.isArray(data.features)) throw new Error("Places service returned an invalid response.");
   const merged = new Map();
@@ -409,6 +474,7 @@ export const getNearbyPlaces = async (lat, lon, radius = 3000, activity = "") =>
       const activityResponse = await apiClientWithRetry(`${GEOAPIFY_URL}?${activityParams}`, {
         timeout: 20000,
         maxRetries: 1,
+        signal,
       });
       if (Array.isArray(activityResponse.features)) {
         activityResponse.features.forEach((feature) => {
@@ -433,6 +499,7 @@ export const getNearbyPlaces = async (lat, lon, radius = 3000, activity = "") =>
       const response = await apiClientWithRetry(`${GEOAPIFY_URL}?${params}`, {
         timeout: 20000,
         maxRetries: 1,
+        signal,
       });
       if (!Array.isArray(response.features)) {
         console.warn(`[API] Text place search "${term}" returned an invalid response.`);
@@ -462,11 +529,12 @@ export const getCityPlaces = async (
   exactName = "",
   selectedMood = "",
   selectedAnchorCoordinates = null,
+  signal,
 ) => {
   if (!GEOAPIFY_API_KEY) throw new Error("Geoapify API key is missing.");
   if (!cityName?.trim()) throw new Error("City name is missing.");
   const cacheKey =
-    `city:${cityName.toLowerCase()}:${activity || "all"}:${exactName.trim().toLowerCase() || "all"}`;
+    `city:${cityName.toLowerCase()}:${activity || "all"}:${exactName.trim().toLowerCase() || "all"}:${selectedMood || "all"}:${selectedAnchorCoordinates?.lat || ""},${selectedAnchorCoordinates?.lon || ""}`;
   const cached = apiCache.get(cacheKey);
   if (cached) return cached;
   let rect;
@@ -490,6 +558,7 @@ export const getCityPlaces = async (
     const categoryResponse = await apiClientWithRetry(`${GEOAPIFY_URL}?${categoryParams}`, {
       timeout: 30000,
       maxRetries: 1,
+      signal,
     });
     if (!Array.isArray(categoryResponse.features)) {
       throw new Error("City places service returned an invalid response.");
@@ -520,6 +589,7 @@ export const getCityPlaces = async (
       const moodResponse = await apiClientWithRetry(`${GEOAPIFY_URL}?${moodParams}`, {
         timeout: 30000,
         maxRetries: 1,
+        signal,
       });
       if (Array.isArray(moodResponse.features)) {
         moodResponse.features.forEach((feature) => {
@@ -546,6 +616,8 @@ export const getCityPlaces = async (
       const response = await apiClientWithRetry(`${GEOAPIFY_URL}?${params}`, {
         timeout: 30000,
         maxRetries: 1,
+        signal,
+        signal,
       });
       if (Array.isArray(response.features)) {
         response.features.forEach((feature) => {
@@ -584,6 +656,8 @@ export const getCityPlaces = async (
       const response = await apiClientWithRetry(`${GEOAPIFY_URL}?${params}`, {
         timeout: 30000,
         maxRetries: 1,
+        signal,
+        signal,
       });
       return Array.isArray(response.features) ? response.features : [];
     } catch (error) {
@@ -611,6 +685,8 @@ export const getCityPlaces = async (
       const exactResponse = await apiClientWithRetry(`${GEOAPIFY_URL}?${exactParams}`, {
         timeout: 30000,
         maxRetries: 1,
+        signal,
+        signal,
       });
       if (Array.isArray(exactResponse.features)) {
         exactResponse.features.forEach((feature) => {
@@ -646,6 +722,86 @@ const directPlaceImage = (properties, raw) =>
   directCommonsImage(raw?.wikimedia_commons) ||
   directCommonsImage(properties?.wikimedia_commons) ||
   null;
+
+export const getFallbackPlaceImage = (category = "", title = "", activity = "", mood = "") => {
+  const normalizedCategory = category.toLowerCase();
+  const normalizedTitle = title.toLowerCase();
+  const normalizedActivity = activity.toLowerCase();
+  const normalizedMood = mood.toLowerCase();
+  const moodPhotoIds = {
+    aesthetic: "photo-1519608487953-e999c86e7455",
+    chill: "photo-1470252649378-9c29740c9fa8",
+    fun: "photo-1511512578047-dfb367046420",
+    romantic: "photo-1514362545857-3bc16c4c7d1b",
+    adventurous: "photo-1448375240586-882707db888b",
+  };
+  if (moodPhotoIds[normalizedMood]) {
+    return `https://images.unsplash.com/${moodPhotoIds[normalizedMood]}?auto=format&fit=crop&w=1200&q=85`;
+  }
+  let photoId = "photo-1517248135467-4c7edcad34c4";
+  const isCafe = /cafe|café|coffee/.test(normalizedTitle);
+  const isRestaurant = /restaurant|dining|food|canteen|bistro/.test(normalizedTitle);
+  const isMovie = /movie|cinema|theatre|theater/.test(normalizedTitle);
+  const isShopping = /shopping|mall|market/.test(normalizedTitle);
+  const isConcert = /concert|event|music|live/.test(normalizedTitle);
+  const isPark = /park|garden|beach|view|trail|natural|leisure/.test(normalizedTitle);
+  const isMuseum = /museum|gallery|culture|arts|art/.test(normalizedTitle);
+  const isAdventure = /adventure|sport|activity|arcade|game|climb|trampoline/.test(normalizedTitle);
+
+  if (normalizedCategory === "café or restaurant") {
+    photoId = isCafe ? "photo-1554118811-1e0d58224f24" : "photo-1414235077428-338989a2e8c0";
+  } else if (normalizedCategory === "leisure spot") {
+    photoId = "photo-1470252649378-9c29740c9fa8";
+  } else if (normalizedCategory === "attraction") {
+    photoId = isMuseum ? "photo-1564399579883-451a5d44ec08" : "photo-1470252649378-9c29740c9fa8";
+  } else if (normalizedCategory === "entertainment venue") {
+    photoId = isMovie || /movie/.test(normalizedActivity)
+      ? "photo-1489599849927-2ee91cede3ba"
+      : isConcert || /concert/.test(normalizedActivity)
+        ? "photo-1516280440614-37939bbacd81"
+        : "photo-1511512578047-dfb367046420";
+  } else if (normalizedCategory === "selected venue") {
+    photoId = /movie/.test(normalizedActivity)
+      ? "photo-1489599849927-2ee91cede3ba"
+      : /shopping/.test(normalizedActivity)
+        ? "photo-1441986300917-64674bd600d8"
+        : /restaurant|dining/.test(normalizedActivity)
+          ? "photo-1414235077428-338989a2e8c0"
+          : /café|cafe/.test(normalizedActivity)
+            ? "photo-1554118811-1e0d58224f24"
+            : /concert/.test(normalizedActivity)
+              ? "photo-1516280440614-37939bbacd81"
+              : /adventure/.test(normalizedActivity)
+                ? "photo-1511512578047-dfb367046420"
+                : "photo-1517248135467-4c7edcad34c4";
+  } else if (normalizedCategory === "place") {
+    if (isCafe) photoId = "photo-1554118811-1e0d58224f24";
+    else if (isRestaurant) photoId = "photo-1414235077428-338989a2e8c0";
+    else if (isMovie) photoId = "photo-1489599849927-2ee91cede3ba";
+    else if (isShopping) photoId = "photo-1441986300917-64674bd600d8";
+    else if (isConcert) photoId = "photo-1516280440614-37939bbacd81";
+    else if (isMuseum) photoId = "photo-1564399579883-451a5d44ec08";
+    else if (isPark) photoId = "photo-1470252649378-9c29740c9fa8";
+    else if (isAdventure) photoId = "photo-1511512578047-dfb367046420";
+  } else if (/cafe|café|coffee/.test(normalizedTitle)) {
+    photoId = "photo-1554118811-1e0d58224f24";
+  } else if (/restaurant|dining|food/.test(normalizedTitle)) {
+    photoId = "photo-1414235077428-338989a2e8c0";
+  } else if (/movie|cinema|theatre|theater/.test(normalizedTitle)) {
+    photoId = "photo-1489599849927-2ee91cede3ba";
+  } else if (/shopping|mall|market/.test(normalizedTitle)) {
+    photoId = "photo-1441986300917-64674bd600d8";
+  } else if (/concert|event|music/.test(normalizedTitle)) {
+    photoId = "photo-1516280440614-37939bbacd81";
+  } else if (/museum|gallery|culture|arts|art/.test(normalizedTitle)) {
+    photoId = "photo-1564399579883-451a5d44ec08";
+  } else if (/park|garden|beach|view|trail|natural|leisure/.test(normalizedTitle)) {
+    photoId = "photo-1470252649378-9c29740c9fa8";
+  } else if (/entertainment|activity|sport|fun|adventure/.test(normalizedTitle)) {
+    photoId = "photo-1511512578047-dfb367046420";
+  }
+  return `https://images.unsplash.com/${photoId}?auto=format&fit=crop&w=1200&q=85`;
+};
 
 export const getPlaceDetails = async (placeId) => {
   if (!GEOAPIFY_API_KEY) throw new Error("Geoapify API key is missing.");
@@ -731,7 +887,7 @@ export const getGooglePlacePhoto = async (name, address = "") => {
   }
 };
 
-export const getRouteLegs = async (waypoints, mode = "walk") => {
+export const getRouteLegs = async (waypoints, mode = "walk", signal) => {
   if (!GEOAPIFY_API_KEY) throw new Error("Geoapify API key is missing.");
   if (!Array.isArray(waypoints) || waypoints.length < 2) {
     throw new Error("At least two route waypoints are required.");
@@ -749,6 +905,7 @@ export const getRouteLegs = async (waypoints, mode = "walk") => {
   const data = await apiClientWithRetry(`${GEOAPIFY_ROUTING_URL}?${params}`, {
     timeout: 20000,
     maxRetries: 1,
+    signal,
   });
   const result =
     data?.results?.[0] ||
@@ -916,6 +1073,21 @@ const activityCategories = {
     "catering.ice_cream",
   ],
   Concert: ["entertainment.culture.theatre"],
+  Café: ["catering.cafe", "catering.coffee_shop", "catering.fast_food"],
+  Adventure: [
+    "sport",
+    "natural",
+    "entertainment.activity_park",
+    "entertainment.flying_fox",
+  ],
+  Dining: [
+    "catering.restaurant",
+    "catering.cafe",
+    "catering.fast_food",
+    "catering.ice_cream",
+  ],
+  Explore: ["tourism", "natural", "leisure"],
+  Event: ["entertainment.culture.theatre", "activity.events_venue"],
   Other: [
     "entertainment.bowling_alley",
     "entertainment.escape_game",
@@ -1195,6 +1367,7 @@ const isMainActivity = categories.some((cat) =>
      ) {
        score += 2;
      }
+    const realImage = directPlaceImage(p, raw);
     return [{
       id: `geoapify:${p.place_id}`,
       source: "live",
@@ -1203,7 +1376,8 @@ const isMainActivity = categories.some((cat) =>
       title: p.name,
       description: `Nearby ${category}. Hours unverified; check before visiting.`,
       address: p.formatted,
-      image: directPlaceImage(p, raw),
+      image: realImage,
+      imageSource: realImage ? "real" : null,
       openingHours: p.opening_hours || raw.opening_hours || null,
       vibe,
       places: [{ id: p.place_id, name: p.name }],
@@ -1268,6 +1442,16 @@ const estimatedStopMinutes = (place) => {
   const categories = place.categories || [];
   const has = (category) =>
     categories.some((value) => value === category || value.startsWith(`${category}.`));
+  const selectedActivity = place.planner?.activity;
+  if (place.selectedVenueAnchor || place.selectedVenueUnverified) {
+    if (selectedActivity === "Movie") return 150;
+    if (selectedActivity === "Shopping") return 90;
+    if (selectedActivity === "Restaurant" || selectedActivity === "Dining") return 75;
+    if (selectedActivity === "Concert" || selectedActivity === "Event") return 90;
+    if (selectedActivity === "Café") return 45;
+    if (selectedActivity === "Adventure") return 90;
+    if (selectedActivity === "Explore") return 60;
+  }
   if (place.selectedVenueUnverified && place.planner?.activity === "Movie") return 150;
   if (
     has("entertainment.cinema") ||
@@ -1289,7 +1473,14 @@ const estimatedStopMinutes = (place) => {
 
 const categoryBudgetValue = (place) => {
   const symbol = place.estimatedPriceSymbol || place.price;
-  return { Free: 0, "₹": 500, "₹₹": 1200, "₹₹₹": 2500, "₹₹₹₹": 2500 }[symbol] || 0;
+  const category = place.category;
+  if (category === "leisure spot" || category === "place" && /park|garden|beach|view|trail/i.test(place.title || "")) return 0;
+  if (category === "place") return 500;
+  if (category === "selected venue" || category === "entertainment venue") return 1200;
+  if (category === "café or restaurant") {
+    return { Free: 0, "₹": 500, "₹₹": 1200, "₹₹₹": 2500, "₹₹₹₹": 2500 }[symbol] || 1200;
+  }
+  return { Free: 0, "₹": 500, "₹₹": 1200, "₹₹₹": 2500, "₹₹₹₹": 2500 }[symbol] || 500;
 };
 
 const moodRank = (place, moods) =>
@@ -1313,6 +1504,18 @@ export const buildItineraryOptions = (places, planner = {}) => {
   );
   const anchor = selectedAnchor || mainPlaces[0];
   if (!anchor) return [];
+  const alternativeAnchors = mainPlaces.filter(
+    (place) =>
+      place.id !== selectedAnchor?.id &&
+      place.id !== anchor.id &&
+      !(
+        Number.isFinite(anchor.lat) &&
+        Number.isFinite(anchor.lon) &&
+        Number.isFinite(place.lat) &&
+        Number.isFinite(place.lon) &&
+        distanceMeters(anchor.lat, anchor.lon, place.lat, place.lon) < 150
+      ),
+  );
   const selectedMoods = planner.selectedVibes?.length
     ? planner.selectedVibes
     : planner.vibe && planner.vibe !== "All"
@@ -1339,8 +1542,14 @@ export const buildItineraryOptions = (places, planner = {}) => {
     if (mood === "Adventurous" && place.vibe?.includes("Adventurous")) return 20;
     return 0;
   };
-  const anchorLat = anchor.lat;
-  const anchorLon = anchor.lon;
+  const anchorLat = anchor.lat ?? anchor.areaLat;
+  const anchorLon = anchor.lon ?? anchor.areaLon;
+  const practicalDistanceLimit = {
+    "15 min": 8000,
+    "30 min": 12000,
+    "45 min": 18000,
+    "60 min": 25000,
+  }[planner.travelTime] || 12000;
   const complements = places
     .filter((place) => !place.isMainActivity)
     .map((place) => ({
@@ -1359,18 +1568,29 @@ export const buildItineraryOptions = (places, planner = {}) => {
           : place.distance) / 1000,
     }))
     .filter((place) =>
-      place.distanceFromAnchor <= 8000 ||
+      place.distanceFromAnchor <= practicalDistanceLimit ||
       place.selectedVenueUnverified,
     )
     .sort((a, b) => b.recommendationScore - a.recommendationScore);
 
   const durationMinutes = {
+    "1 hour": 60,
+    "60 min": 60,
+    "60 minutes": 60,
     "2 hours": 120,
     "4 hours": 240,
     "6 hours": 360,
     "Full day": 540,
   }[planner.outingDuration] || 240;
-  const targetStops = durationMinutes >= 540 ? 5 : durationMinutes >= 360 ? 4 : durationMinutes >= 240 ? 3 : 2;
+  const targetStops = durationMinutes <= 60
+    ? 1
+    : durationMinutes >= 540
+      ? 5
+      : durationMinutes >= 360
+        ? 4
+        : durationMinutes >= 240
+          ? 3
+          : 2;
   const pick = (predicate, usedIds, offset = 0) => {
     const matches = complements.filter(
       (item) => !usedIds.has(item.id) && predicate(item),
@@ -1379,22 +1599,64 @@ export const buildItineraryOptions = (places, planner = {}) => {
     if (place) usedIds.add(place.id);
     return place;
   };
-  const build = (title, beforePredicates, afterPredicates, reason, optionOffset = 0) => {
-    const usedIds = new Set([anchor.id]);
+  const pickFitting = (
+    predicate,
+    usedIds,
+    offset = 0,
+    durationSoFar = 0,
+  ) => {
+    const matches = complements.filter(
+      (item) => !usedIds.has(item.id) && predicate(item),
+    );
+    const fitsDuration = (item) =>
+      durationSoFar +
+        estimatedStopMinutes(item) +
+        15 <= durationMinutes;
+    const preferred = matches[offset % Math.max(matches.length, 1)];
+    const place =
+      preferred && fitsDuration(preferred)
+        ? preferred
+        : matches.find(fitsDuration);
+    if (place) usedIds.add(place.id);
+    return place;
+  };
+  const build = (title, beforePredicates, afterPredicates, reason, optionOffset = 0, anchorOverride = anchor) => {
+    const optionAnchor = anchorOverride || anchor;
+    const selectedAnchorMode = Boolean(
+      selectedAnchor && optionAnchor.id === selectedAnchor.id,
+    );
+    const usedIds = new Set([optionAnchor.id]);
     const before = [];
     const after = [];
-    for (const predicate of selectedAnchor ? [] : beforePredicates) {
+    let durationSoFar = estimatedStopMinutes(optionAnchor);
+    for (const predicate of selectedAnchorMode ? [] : beforePredicates) {
       if (before.length + 1 >= targetStops) break;
-      const place = pick(predicate, usedIds, optionOffset);
-      if (place) before.push(place);
+      const place = pickFitting(
+        predicate,
+        usedIds,
+        optionOffset,
+        durationSoFar,
+      );
+      if (place) {
+        before.push(place);
+        durationSoFar += estimatedStopMinutes(place);
+      }
     }
     for (const predicate of afterPredicates) {
       if (before.length + after.length + 1 >= targetStops) break;
-      const place = pick(predicate, usedIds, optionOffset);
-      if (place) after.push(place);
+      const place = pickFitting(
+        predicate,
+        usedIds,
+        optionOffset,
+        durationSoFar,
+      );
+      if (place) {
+        after.push(place);
+        durationSoFar += estimatedStopMinutes(place);
+      }
     }
     const fallbackPredicates = selectedMoods.length
-      ? [selectedMoodPredicate]
+      ? [selectedMoodPredicate, (place) => place.category === "café or restaurant"]
       : [
       (place) => place.category === "café or restaurant",
       (place) => place.vibe?.includes("Fun"),
@@ -1404,13 +1666,21 @@ export const buildItineraryOptions = (places, planner = {}) => {
       ];
     for (const predicate of fallbackPredicates) {
       if (before.length + after.length + 1 >= targetStops) break;
-      const place = pick(predicate, usedIds, optionOffset);
-      if (place) after.push(place);
+      const place = pickFitting(
+        predicate,
+        usedIds,
+        optionOffset,
+        durationSoFar,
+      );
+      if (place) {
+        after.push(place);
+        durationSoFar += estimatedStopMinutes(place);
+      }
     }
-    const stops = selectedAnchor
-      ? [anchor, ...after]
-      : [...before, anchor, ...after];
-    if (stops.length < 2) return null;
+    const stops = selectedAnchorMode
+      ? [optionAnchor, ...after]
+      : [...before, optionAnchor, ...after];
+    if (stops.length < 1) return null;
     const stopDetails = stops.map((place) => ({
       ...place,
       estimatedStopMinutes: estimatedStopMinutes(place),
@@ -1422,6 +1692,13 @@ export const buildItineraryOptions = (places, planner = {}) => {
     const neighborhoods = [...new Set(
       stopDetails.map((place) => neighborhoodFromAddress(place.address)).filter(Boolean),
     )];
+    const estimatedDurationMinutes = stopDetails.reduce(
+      (total, place) => total + place.estimatedStopMinutes,
+      0,
+    );
+    if (durationMinutes <= 60 && estimatedDurationMinutes > durationMinutes) {
+      return null;
+    }
     const estimatedBudgetPerPerson = stopDetails.reduce(
       (total, place) => total + categoryBudgetValue(place),
       0,
@@ -1437,22 +1714,21 @@ export const buildItineraryOptions = (places, planner = {}) => {
       title,
       reason,
       mainActivity:
-        (anchor.selectedVenueAnchor || anchor.selectedVenueUnverified)
+        (optionAnchor.selectedVenueAnchor || optionAnchor.selectedVenueUnverified)
           ? planner.activity === "Movie"
-            ? `Movie at ${anchor.title}`
+            ? `Movie at ${optionAnchor.title}`
             : planner.activity === "Shopping"
-              ? `Shopping at ${anchor.title}`
+              ? `Shopping at ${optionAnchor.title}`
               : planner.activity === "Restaurant"
-                ? `Dining at ${anchor.title}`
+                ? `Dining at ${optionAnchor.title}`
                 : planner.activity === "Concert"
-                  ? `Concert at ${anchor.title}`
-                  : `${planner.activity || "Activity"} at ${anchor.title}`
-          : anchor.title,
+                  ? `Concert at ${optionAnchor.title}`
+                  : `${planner.activity || "Activity"} at ${optionAnchor.title}`
+          : optionAnchor.title,
       stops: stopDetails,
       neighborhoods,
       targetStops,
-      estimatedDurationMinutes:
-        stopDetails.reduce((total, place) => total + place.estimatedStopMinutes, 0),
+      estimatedDurationMinutes,
       estimatedBudgetPerPerson,
       estimatedBudgetGroup: estimatedBudgetPerPerson * companyCount,
       exactPriceUnavailable: true,
@@ -1517,6 +1793,7 @@ export const buildItineraryOptions = (places, planner = {}) => {
       ],
       `Starts with a suitable meal, keeps ${planner.activity || "your main activity"} as the anchor, then adds a ${mood.toLowerCase()} experience.`,
       0,
+      selectedAnchor || anchor,
     ),
     build(
       "Aesthetic start, main experience, relaxed finish",
@@ -1530,6 +1807,7 @@ export const buildItineraryOptions = (places, planner = {}) => {
       ],
       `Uses the selected ${mood.toLowerCase()} mood to connect a relaxed start, the main experience and a complementary finish.`,
       1,
+      alternativeAnchors[0] || selectedAnchor || anchor,
     ),
     build(
       "Active start, main experience, dinner finish",
@@ -1542,13 +1820,14 @@ export const buildItineraryOptions = (places, planner = {}) => {
       ],
       `Balances an active opening, the selected main activity and a proper meal afterward.`,
       2,
+      alternativeAnchors[1] || selectedAnchor || anchor,
     ),
   ];
   return options.filter(Boolean);
 };
 
-export const searchPlaces = async (planner) => {
-  const origin = await getLocationCoordinates(planner.location);
+export const searchPlaces = async (planner, signal) => {
+  const origin = await getLocationCoordinates(planner.location, signal);
   let selectedAnchorCoordinates = origin;
   if (
     planner.activity === "Movie" &&
@@ -1560,7 +1839,7 @@ export const searchPlaces = async (planner) => {
       .trim();
     if (areaName && areaName !== planner.location) {
       try {
-        selectedAnchorCoordinates = await getLocationCoordinates(areaName);
+        selectedAnchorCoordinates = await getLocationCoordinates(areaName, signal);
       } catch (areaError) {
         console.warn("Selected venue area coordinates unavailable.", areaError);
       }
@@ -1570,7 +1849,7 @@ export const searchPlaces = async (planner) => {
   let citySearch = false;
   if (origin.city) {
     try {
-      const cityResult = await getLocationCoordinates(origin.city);
+      const cityResult = await getLocationCoordinates(origin.city, signal);
       rawPlaces = await getCityPlaces(
         origin.city,
         cityResult.boundingbox,
@@ -1579,6 +1858,7 @@ export const searchPlaces = async (planner) => {
         planner.location,
         planner.selectedVibes?.[0] || planner.vibe,
         selectedAnchorCoordinates,
+        signal,
       );
       citySearch = true;
     } catch (cityError) {
@@ -1591,6 +1871,7 @@ export const searchPlaces = async (planner) => {
       origin.lon,
       walkingRadius(planner.travelTime),
       planner.activity,
+      signal,
     );
   }
   const activityMainCategory = ACTIVITY_CATEGORY_SEARCHES[planner.activity]?.[0];
@@ -1621,10 +1902,25 @@ export const searchPlaces = async (planner) => {
   });
   let selectedVenueAnchor = createSelectedVenueAnchor(planner, origin);
   let unverifiedSelectedVenueAnchor = null;
+  const venueLikeOrigin =
+    ["shop", "amenity", "tourism", "leisure", "sport", "activity", "building"].includes(
+      origin.addresstype,
+    ) ||
+    ["shop", "amenity", "tourism", "leisure", "sport", "activity"].includes(
+      origin.category,
+    ) ||
+    ["mall", "cinema", "theatre", "restaurant", "cafe", "marketplace", "museum", "gallery", "park"].includes(
+      origin.type,
+    );
+  const selectedVenueLikeName =
+    /ncp|national centre|cinema|pvr|inox|theatre|concert|cafe|café|coffee|restaurant|mall|market|park|trail|garden|gallery|museum|arena|stadium|centre|center|club|hall/i.test(
+      planner.location,
+    );
   if (
-    planner.activity === "Movie" &&
+    !selectedVenueAnchor &&
     !locationMatchesOrigin &&
-    !exactVenue
+    !exactVenue &&
+    (venueLikeOrigin || selectedVenueLikeName)
   ) {
     let areaCoordinates = origin;
     const areaName = planner.location
@@ -1671,8 +1967,10 @@ export const searchPlaces = async (planner) => {
       qualityScore: 0,
       isMainActivity: true,
       distance: 0,
-      lat: areaCoordinates.lat,
-      lon: areaCoordinates.lon,
+      lat: null,
+      lon: null,
+      areaLat: areaCoordinates.lat,
+      areaLon: areaCoordinates.lon,
       category: "selected venue",
       openingHours: null,
     };
@@ -1682,12 +1980,25 @@ export const searchPlaces = async (planner) => {
   });
   const selectedVenue = selectedVenueAnchor || unverifiedSelectedVenueAnchor;
   const results = selectedVenue ? [selectedVenue, ...transformed] : transformed;
-  if (!GOOGLE_PLACES_API_KEY) return results;
-  const photoCandidates = results
-    .filter((place) => place.source === "live" && !place.image)
-    .slice(0, 12);
-  await Promise.all(photoCandidates.map(async (place) => {
-    place.image = await getGooglePlacePhoto(place.title, place.address);
+  if (GOOGLE_PLACES_API_KEY) {
+    const photoCandidates = results
+      .filter((place) => place.source === "live" && !place.image)
+      .slice(0, 12);
+    await Promise.all(photoCandidates.map(async (place) => {
+      const googleImage = await getGooglePlacePhoto(place.title, place.address);
+      if (googleImage) {
+        place.image = googleImage;
+        place.imageSource = "real";
+      }
+    }));
+  }
+  return results.map((place) => ({
+    ...place,
+    image:
+      place.image ||
+      getFallbackPlaceImage(place.category, place.title, place.planner?.activity),
+    imageSource:
+      place.imageSource ||
+      (place.image ? "real" : "fallback"),
   }));
-  return results;
 };

@@ -181,6 +181,68 @@ test("combinations use live nearby places and respect estimated total budget", (
   assert.equal(combinations[0].source, "live");
 });
 
+test("one-hour itinerary allows a single main activity that fits", () => {
+  const selectedAnchor = {
+    id: "selected:cafe",
+    source: "selected-venue",
+    selectedVenueAnchor: true,
+    title: "Selected Cafe",
+    isMainActivity: true,
+    category: "selected venue",
+    planner: { activity: "Café" },
+    qualityScore: 10,
+    distance: 0,
+    lat: 19,
+    lon: 72.8,
+  };
+  const alternative = {
+    id: "cafe:alternative",
+    source: "live",
+    title: "Alternative Cafe",
+    isMainActivity: true,
+    category: "café or restaurant",
+    categories: ["catering.cafe"],
+    planner: { activity: "Café" },
+    qualityScore: 8,
+    distance: 1000,
+    lat: 19.001,
+    lon: 72.801,
+  };
+  const options = buildItineraryOptions([selectedAnchor, alternative], {
+    activity: "Café",
+    selectedVibes: ["Aesthetic"],
+    outingDuration: "1 hour",
+    company: "Duo",
+  });
+  assert.equal(options.length > 0, true);
+  assert.equal(options[0].stops.length, 1);
+  assert.equal(options[0].stops[0].title, "Selected Cafe");
+  assert.equal(options[0].estimatedDurationMinutes <= 60, true);
+});
+
+test("one-hour movie itinerary does not force a 150-minute movie into 60 minutes", () => {
+  const selectedAnchor = {
+    id: "selected:movie",
+    source: "selected-venue",
+    selectedVenueAnchor: true,
+    title: "Selected Cinema",
+    isMainActivity: true,
+    category: "selected venue",
+    planner: { activity: "Movie" },
+    qualityScore: 10,
+    distance: 0,
+    lat: 19,
+    lon: 72.8,
+  };
+  const options = buildItineraryOptions([selectedAnchor], {
+    activity: "Movie",
+    selectedVibes: ["Fun"],
+    outingDuration: "1 hour",
+    company: "Duo",
+  });
+  assert.equal(options.length, 0);
+});
+
 test("movie itinerary options keep cinema as anchor and add ordered complementary stops", () => {
   const places = transformPlaces([
     feature("cinema", "PVR Phoenix", "entertainment.cinema"),

@@ -11,7 +11,10 @@ export const apiClient = async (url, options = {}) => {
         ...options.headers,
     };
 
-    const abortController = new AbortController(); 
+    const abortController = new AbortController();
+    const externalSignal = options.signal;
+    const abortFromExternal = () => abortController.abort();
+    externalSignal?.addEventListener("abort", abortFromExternal, { once: true });
 
     const timeoutId = setTimeout (
         () => abortController.abort(),
@@ -51,6 +54,7 @@ export const apiClient = async (url, options = {}) => {
         }
         throw error;
     } finally {
+        externalSignal?.removeEventListener("abort", abortFromExternal);
         clearTimeout(timeoutId);
     }
 };

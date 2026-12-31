@@ -20,8 +20,12 @@ class OutingRequest(BaseModel):
     activity:str
     date:str
     time:str
+    startTime:str | None = None
     travelTime:str # compulasory field
     budget:str | None = None # Optional field for budget
+    company:str | None = None
+    outingDuration:str | None = None
+    groupSize:int | None = None
 
 
 @app.post("/outings/preview")

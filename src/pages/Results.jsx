@@ -23,11 +23,40 @@ import {
   buildItineraryOptions,
   searchPlaces,
 } from "../services/placeService";
+import { getFallbackPlaceImage } from "../services/placeService";
 import { previewouting } from "../services/backendService";
+import fallbackImage from "../assets/hero.png";
+
+const handleImageError = (event, place) => {
+  const image = event.currentTarget;
+  if (image.dataset.fallbackApplied === "local") return;
+  if (image.dataset.fallbackApplied === "category") {
+    image.dataset.fallbackApplied = "local";
+    image.src = fallbackImage;
+    return;
+  }
+  image.dataset.fallbackApplied = "category";
+  image.src = getFallbackPlaceImage(
+    place?.category,
+    place?.title,
+    place?.planner?.activity,
+  );
+};
+
+const formatDuration = (minutes) => {
+  const rounded = Math.ceil(Number(minutes) || 0);
+  const hours = Math.floor(rounded / 60);
+  const remaining = rounded % 60;
+  if (!hours) return `${remaining} min`;
+  if (!remaining) return `${hours} hr`;
+  return `${hours} hr ${remaining} min`;
+};
 
 export default function Results({ savedPlanIds, onToggleSaved }) {
   const { state } = useLocation();
-  const planner = state?.planner || {};
+  const [planner, setPlanner] = useState(state?.planner || {});
+  const [editOpen, setEditOpen] = useState(false);
+  const [editDraft, setEditDraft] = useState(state?.planner || {});
 
   const [selectedVibes, setSelectedVibes] = useState(
     () =>
@@ -41,6 +70,43 @@ export default function Results({ savedPlanIds, onToggleSaved }) {
   const [optionRoutes, setOptionRoutes] = useState([]);
   const [expandedOption, setExpandedOption] = useState(null);
   const [venueConfirmed, setVenueConfirmed] = useState(false);
+  useEffect(() => {
+    if (state?.planner) setPlanner(state.planner);
+  }, [state?.planner]);
+
+  const openEdit = () => {
+    setEditDraft({
+      ...planner,
+      selectedVibes:
+        planner.selectedVibes ||
+        (planner.vibe && planner.vibe !== "All" ? [planner.vibe] : []),
+    });
+    setEditOpen(true);
+  };
+
+  const applyEdit = (event) => {
+    event.preventDefault();
+    const nextPlanner = {
+      ...editDraft,
+      location: String(editDraft.location || "").trim(),
+      activity: String(editDraft.activity || ""),
+      date: String(editDraft.date || ""),
+      time: String(editDraft.time || ""),
+      startTime: String(editDraft.startTime || ""),
+      selectedVibes: editDraft.selectedVibes || [],
+      travelTime: String(editDraft.travelTime || ""),
+      budget: String(editDraft.budget || ""),
+      company: String(editDraft.company || ""),
+      outingDuration: String(editDraft.outingDuration || ""),
+      groupSize: Number(editDraft.groupSize) || 1,
+    };
+    if (!nextPlanner.location || !nextPlanner.date || !nextPlanner.time) return;
+    setPlanner(nextPlanner);
+    setSelectedVibes(nextPlanner.selectedVibes);
+    setVenueConfirmed(false);
+    setExpandedOption(null);
+    setEditOpen(false);
+  };
 
   // Helper function to convert price symbol to numeric value for comparison
   const getPriceValue = (priceSymbol) => {
@@ -68,6 +134,7 @@ export default function Results({ savedPlanIds, onToggleSaved }) {
   // Fetch nearby places from the API
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
     const fetchPlaces = async () => {
       if (!planner.location?.trim()) {
         setError("Please select a location first.");
@@ -84,10 +151,12 @@ export default function Results({ savedPlanIds, onToggleSaved }) {
           activity: String(planner.activity ?? ""),
           date: String(planner.date ?? ""),
           time: String(planner.time ?? ""),
+          startTime: String(planner.startTime ?? ""),
           travelTime: String(planner.travelTime ?? ""),
           budget: String(planner.budget ?? ""),
           company: String(planner.company ?? ""),
           outingDuration: String(planner.outingDuration ?? ""),
+          groupSize: Number(planner.groupSize) || 1,
         });
         console.log("FastAPI response:", backendResponse);
       } catch (backendError) {
@@ -100,12 +169,15 @@ export default function Results({ savedPlanIds, onToggleSaved }) {
           activity: planner.activity,
           date: planner.date,
           time: planner.time,
+          startTime: planner.startTime,
+          startTime: planner.startTime,
           travelTime: planner.travelTime,
           budget: planner.budget,
           selectedVibes: planner.selectedVibes,
           company: planner.company,
           outingDuration: planner.outingDuration,
-        });
+          groupSize: planner.groupSize,
+        }, controller.signal);
         if (active) setApiPlaces(places);
       } catch (err) {
         console.error("Places API error:", err);
@@ -121,6 +193,7 @@ export default function Results({ savedPlanIds, onToggleSaved }) {
     fetchPlaces();
     return () => {
       active = false;
+      controller.abort();
     };
   }, [
     planner.location,
@@ -184,6 +257,7 @@ export default function Results({ savedPlanIds, onToggleSaved }) {
     .join("||");
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
     const fetchOptionRoutes = async () => {
       if (!optionKey || !planner.location?.trim()) {
         setOptionRoutes([]);
@@ -196,12 +270,15 @@ export default function Results({ savedPlanIds, onToggleSaved }) {
               (place) => place.selectedVenueUnverified,
             );
             const origin = unverifiedAnchor
-              ? { lat: unverifiedAnchor.lat, lon: unverifiedAnchor.lon }
-              : await getLocationCoordinates(planner.location);
+              ? {
+                  lat: unverifiedAnchor.areaLat ?? unverifiedAnchor.lat,
+                  lon: unverifiedAnchor.areaLon ?? unverifiedAnchor.lon,
+                }
+              : await getLocationCoordinates(planner.location, controller.signal);
             const route = await getRouteLegs([
               { lat: origin.lat, lon: origin.lon },
               ...option.stops.map((place) => ({ lat: place.lat, lon: place.lon })),
-            ], "drive");
+            ], "drive", controller.signal);
             return route.legs;
           }),
         );
@@ -214,10 +291,21 @@ export default function Results({ savedPlanIds, onToggleSaved }) {
     fetchOptionRoutes();
     return () => {
       active = false;
+      controller.abort();
     };
   }, [optionKey, planner.location]);
 
   const estimatedCost = { Free: 0, "₹": 500, "₹₹": 1200, "₹₹₹": 2500, "₹₹₹₹": 2500 };
+  const estimatedCostForPlace = (place) => {
+    const symbol = place.estimatedPriceSymbol || place.price;
+    if (place.category === "leisure spot") return 0;
+    if (place.category === "place") {
+      return /park|garden|beach|view|trail/i.test(place.title || "") ? 0 : 500;
+    }
+    if (place.category === "selected venue" || place.category === "entertainment venue") return 1200;
+    if (place.category === "café or restaurant") return estimatedCost[symbol] || 1200;
+    return estimatedCost[symbol] || 500;
+  };
   const companyCount = {
     Solo: 1,
     Duo: 2,
@@ -225,15 +313,13 @@ export default function Results({ savedPlanIds, onToggleSaved }) {
     Family: 4,
     Group: 6,
   }[planner.company] || 1;
+  const groupSize = Number(planner.groupSize) || companyCount;
   const optionBudget = (option) => {
-    const perPerson = option.stops.reduce(
-      (total, place) =>
-        total + (estimatedCost[place.estimatedPriceSymbol || place.price] || 0),
-      0,
-    );
+    const perPerson = option.estimatedBudgetPerPerson ??
+      option.stops.reduce((total, place) => total + estimatedCostForPlace(place), 0);
     return {
       perPerson,
-      group: perPerson * companyCount,
+      group: perPerson * groupSize,
     };
   };
   const optionTravel = (optionIndex, stopIndex, option) => {
@@ -260,6 +346,9 @@ export default function Results({ savedPlanIds, onToggleSaved }) {
     const selectedTime = planner.time && /^\d{2}:\d{2}$/.test(planner.time)
       ? Number(planner.time.slice(0, 2)) * 60 + Number(planner.time.slice(3))
       : 18 * 60;
+    const selectedStart = planner.startTime && /^\d{2}:\d{2}$/.test(planner.startTime)
+      ? Number(planner.startTime.slice(0, 2)) * 60 + Number(planner.startTime.slice(3))
+      : 16 * 60;
     const anchorIndex = option.stops.findIndex((place) => place.id === anchor.id);
     const stop = option.stops[stopIndex];
     const stopMinutes = stop?.estimatedStopMinutes || 60;
@@ -283,6 +372,9 @@ export default function Results({ savedPlanIds, onToggleSaved }) {
         const end = cursor;
         const start = end - duration;
         if (index === stopIndex) {
+          if (start < selectedStart) {
+            return `Estimated ${formatClock(start)}–${formatClock(end)} · cannot fit before selected start`;
+          }
           return `Estimated ${formatClock(start)}–${formatClock(end)} · before main activity`;
         }
         cursor = start;
@@ -322,9 +414,37 @@ export default function Results({ savedPlanIds, onToggleSaved }) {
       0,
     );
     return routeSeconds
-      ? `${Math.ceil((routeSeconds + stopMinutes * 60) / 60)} min estimated total`
-      : `${stopMinutes} min estimated stop time · route unavailable`;
+      ? `${formatDuration((routeSeconds + stopMinutes * 60) / 60)} estimated total`
+      : `${formatDuration(stopMinutes)} estimated stop time · route unavailable`;
   };
+  const optionDurationMinutes = (optionIndex, option) => {
+    const routeSeconds = (optionRoutes[optionIndex] || []).reduce(
+      (total, leg) => total + (leg?.seconds || 0),
+      0,
+    );
+    const stopMinutes = option.stops.reduce(
+      (total, place) => total + (place.estimatedStopMinutes || 0),
+      0,
+    );
+    return routeSeconds
+      ? (routeSeconds / 60) + stopMinutes
+      : null;
+  };
+  const durationLimitMinutes = {
+    "1 hour": 60,
+    "60 min": 60,
+    "60 minutes": 60,
+    "2 hours": 120,
+    "4 hours": 240,
+    "6 hours": 360,
+    "Full day": 540,
+  }[planner.outingDuration] || 240;
+  const visibleOptionEntries = itineraryOptions
+    .map((option, index) => ({ option, index }))
+    .filter(({ option, index }) => {
+      const duration = optionDurationMinutes(index, option);
+      return duration == null || duration <= durationLimitMinutes;
+    });
   const vibes = ["All", "Aesthetic", "Chill", "Fun", "Romantic", "Adventurous"];
 
   return (
@@ -368,13 +488,14 @@ export default function Results({ savedPlanIds, onToggleSaved }) {
                 {planner.activity || "Your activity"} at {planner.location || "your location"}
               </h2>
             </div>
-            <Link
-              to="/"
+            <button
+              type="button"
+              onClick={openEdit}
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#292522] px-5 text-sm font-bold text-white transition hover:bg-[#ff7f6e] hover:text-[#292522]"
             >
               <Pencil size={15} />
               Edit plan
-            </Link>
+            </button>
           </div>
           <div className="grid gap-px bg-[#eee5dc] sm:grid-cols-2 lg:grid-cols-4">
             <div className="flex items-center gap-3 bg-white p-5">
@@ -412,6 +533,7 @@ export default function Results({ savedPlanIds, onToggleSaved }) {
                 <p className="mt-1 text-sm font-extrabold">
                   {planner.date || "Date unavailable"} · {planner.time || "Time unavailable"}
                   {planner.time !== "Now" && planner.time ? " (activity ends)" : ""}
+                  {planner.startTime ? ` · Start ${planner.startTime}` : ""}
                 </p>
               </div>
             </div>
@@ -424,6 +546,162 @@ export default function Results({ savedPlanIds, onToggleSaved }) {
             </div>
           </div>
         </section>
+
+        {editOpen && (
+          <form
+            onSubmit={applyEdit}
+            className="mt-6 rounded-[28px] border border-[#ffb5a9] bg-[#fffaf6] p-5 sm:p-7"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-[#ff7f6e]">Edit on this page</p>
+                <h2 className="mt-2 text-2xl font-extrabold">Update your outing plan</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditOpen(false)}
+                className="rounded-full border border-[#d8ccc3] px-4 py-2 text-xs font-bold text-[#756b63]"
+              >
+                Cancel
+              </button>
+            </div>
+            <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <label className="text-xs font-bold text-[#5a514b]">
+                Location
+                <input
+                  required
+                  value={editDraft.location || ""}
+                  onChange={(event) => setEditDraft((current) => ({ ...current, location: event.target.value }))}
+                  className="mt-2 h-12 w-full rounded-2xl border border-[#e8ddd5] bg-white px-4 text-sm outline-none focus:border-[#ff7f6e]"
+                />
+              </label>
+              <label className="text-xs font-bold text-[#5a514b]">
+                Activity
+                <select
+                  value={editDraft.activity || "Movie"}
+                  onChange={(event) => setEditDraft((current) => ({ ...current, activity: event.target.value }))}
+                  className="mt-2 h-12 w-full rounded-2xl border border-[#e8ddd5] bg-white px-4 text-sm outline-none focus:border-[#ff7f6e]"
+                >
+                  {["Movie", "Shopping", "Restaurant", "Concert", "Café", "Adventure", "Dining", "Explore", "Event", "Other"].map((value) => (
+                    <option key={value}>{value}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-xs font-bold text-[#5a514b]">
+                Date
+                <input
+                  required
+                  type="date"
+                  value={editDraft.date || ""}
+                  onChange={(event) => setEditDraft((current) => ({ ...current, date: event.target.value }))}
+                  className="mt-2 h-12 w-full rounded-2xl border border-[#e8ddd5] bg-white px-4 text-sm outline-none focus:border-[#ff7f6e]"
+                />
+              </label>
+              <label className="text-xs font-bold text-[#5a514b]">
+                Outing start time
+                <input
+                  required
+                  type="time"
+                  value={editDraft.startTime || ""}
+                  onChange={(event) => setEditDraft((current) => ({ ...current, startTime: event.target.value }))}
+                  className="mt-2 h-12 w-full rounded-2xl border border-[#e8ddd5] bg-white px-4 text-sm outline-none focus:border-[#ff7f6e]"
+                />
+              </label>
+              <label className="text-xs font-bold text-[#5a514b]">
+                Activity end time
+                <input
+                  required
+                  type="time"
+                  value={editDraft.time || ""}
+                  onChange={(event) => setEditDraft((current) => ({ ...current, time: event.target.value }))}
+                  className="mt-2 h-12 w-full rounded-2xl border border-[#e8ddd5] bg-white px-4 text-sm outline-none focus:border-[#ff7f6e]"
+                />
+              </label>
+              <label className="text-xs font-bold text-[#5a514b]">
+                Travel time
+                <select
+                  value={editDraft.travelTime || "30 min"}
+                  onChange={(event) => setEditDraft((current) => ({ ...current, travelTime: event.target.value }))}
+                  className="mt-2 h-12 w-full rounded-2xl border border-[#e8ddd5] bg-white px-4 text-sm outline-none focus:border-[#ff7f6e]"
+                >
+                  {["15 min", "30 min", "45 min", "60 min"].map((value) => <option key={value}>{value}</option>)}
+                </select>
+              </label>
+              <label className="text-xs font-bold text-[#5a514b]">
+                Budget
+                <select
+                  value={editDraft.budget || "₹₹"}
+                  onChange={(event) => setEditDraft((current) => ({ ...current, budget: event.target.value }))}
+                  className="mt-2 h-12 w-full rounded-2xl border border-[#e8ddd5] bg-white px-4 text-sm outline-none focus:border-[#ff7f6e]"
+                >
+                  {["₹", "₹₹", "₹₹₹", "₹₹₹₹"].map((value) => <option key={value}>{value}</option>)}
+                </select>
+              </label>
+              <label className="text-xs font-bold text-[#5a514b]">
+                Company
+                <select
+                  value={editDraft.company || "Friends"}
+                  onChange={(event) => setEditDraft((current) => ({ ...current, company: event.target.value }))}
+                  className="mt-2 h-12 w-full rounded-2xl border border-[#e8ddd5] bg-white px-4 text-sm outline-none focus:border-[#ff7f6e]"
+                >
+                  {["Solo", "Duo", "Friends", "Family", "Group"].map((value) => <option key={value}>{value}</option>)}
+                </select>
+              </label>
+              <label className="text-xs font-bold text-[#5a514b]">
+                Outing duration
+                <select
+                  value={editDraft.outingDuration || "4 hours"}
+                  onChange={(event) => setEditDraft((current) => ({ ...current, outingDuration: event.target.value }))}
+                  className="mt-2 h-12 w-full rounded-2xl border border-[#e8ddd5] bg-white px-4 text-sm outline-none focus:border-[#ff7f6e]"
+                >
+                  {["1 hour", "2 hours", "4 hours", "6 hours", "Full day"].map((value) => <option key={value}>{value}</option>)}
+                </select>
+              </label>
+              <label className="text-xs font-bold text-[#5a514b]">
+                Group size
+                <input
+                  required
+                  type="number"
+                  min="1"
+                  max="10"
+                  value={editDraft.groupSize || 1}
+                  onChange={(event) => setEditDraft((current) => ({ ...current, groupSize: event.target.value }))}
+                  className="mt-2 h-12 w-full rounded-2xl border border-[#e8ddd5] bg-white px-4 text-sm outline-none focus:border-[#ff7f6e]"
+                />
+              </label>
+            </div>
+            <fieldset className="mt-5">
+              <legend className="text-xs font-bold text-[#5a514b]">Mood</legend>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {["Aesthetic", "Chill", "Fun", "Romantic", "Adventurous"].map((vibe) => (
+                  <label key={vibe} className={`cursor-pointer rounded-full border px-4 py-2 text-xs font-bold ${editDraft.selectedVibes?.includes(vibe) ? "border-[#ff7f6e] bg-[#ff7f6e] text-white" : "border-[#e8ddd5] bg-white text-[#756b63]"}`}>
+                    <input
+                      type="checkbox"
+                      checked={editDraft.selectedVibes?.includes(vibe) || false}
+                      onChange={() => setEditDraft((current) => {
+                        const selected = current.selectedVibes || [];
+                        return {
+                          ...current,
+                          selectedVibes: selected.includes(vibe)
+                            ? selected.filter((item) => item !== vibe)
+                            : [...selected, vibe].slice(0, 3),
+                        };
+                      })}
+                      className="sr-only"
+                    />
+                    {vibe}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <button
+              type="submit"
+              className="mt-6 min-h-12 rounded-full bg-[#292522] px-6 text-sm font-bold text-white hover:bg-[#ff7f6e] hover:text-[#292522]"
+            >
+              Apply changes
+            </button>
+          </form>
+        )}
 
         {/* Working vibe filters */}
         <div className="mt-8 flex flex-wrap gap-2 rounded-[24px] border border-[#eee5dc] bg-[#faf6f1] p-3">
@@ -509,17 +787,30 @@ export default function Results({ savedPlanIds, onToggleSaved }) {
                 </Link>
               </div>
             </div>
-          ) : itineraryOptions.length > 0 ? (
+          ) : visibleOptionEntries.length > 0 ? (
             <div className="mt-6 grid gap-6 lg:grid-cols-2">
-              {itineraryOptions.map((option, optionIndex) => {
+              {visibleOptionEntries.map(({ option, index: optionIndex }) => {
                 const budget = optionBudget(option);
                 const expanded = expandedOption === optionIndex;
-                const cardImage = option.stops.find((place) => place.image)?.image;
+                const cardPlace = option.stops.find((place) => place.image);
+                const selectedMood = selectedVibes[0] || "";
+                const cardImage =
+                  cardPlace?.imageSource === "real"
+                    ? cardPlace.image
+                    : selectedMood
+                      ? getFallbackPlaceImage(
+                          cardPlace?.category,
+                          cardPlace?.title,
+                          cardPlace?.planner?.activity,
+                          selectedMood,
+                        )
+                      : cardPlace?.image;
+                const optionId = `itinerary-${optionIndex + 1}-${option.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}`;
                 return (
                   <article key={option.title} className="overflow-hidden rounded-[28px] border border-[#eee5dc] bg-white shadow-[0_14px_50px_rgba(72,48,31,0.08)]">
                     <div className="relative h-52 overflow-hidden bg-[#eee8e2]">
                       {cardImage ? (
-                        <img src={cardImage} alt={option.stops.find((place) => place.image)?.title || option.title} className="size-full object-cover" />
+                        <img src={cardImage} alt={cardPlace?.title || option.title} onError={(event) => handleImageError(event, cardPlace)} className="size-full object-cover" />
                       ) : (
                         <div className="grid size-full place-items-center bg-gradient-to-br from-[#f4eee8] to-[#e7dfd7] text-center">
                           <div>
@@ -581,14 +872,13 @@ export default function Results({ savedPlanIds, onToggleSaved }) {
                         Exact ticket, menu and transport prices are unavailable. Category estimates are shown only as planning totals.
                       </p>
 
-                      <button
-                        type="button"
-                        onClick={() => setExpandedOption(expanded ? null : optionIndex)}
+                      <Link
+                        to={`/plans/${encodeURIComponent(optionId)}`}
+                        state={{ itinerary: { ...option, id: optionId }, planner }}
                         className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#292522] px-5 text-sm font-bold text-white transition hover:bg-[#ff7f6e] hover:text-[#292522]"
                       >
-                        {expanded ? "Close full itinerary" : "View Full Itinerary"}
-                        {expanded ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
-                      </button>
+                        View Full Itinerary <ChevronDown size={17} />
+                      </Link>
 
                       {expanded && (
                         <div className="mt-7 border-t border-[#eee5dc] pt-7">
@@ -599,7 +889,7 @@ export default function Results({ savedPlanIds, onToggleSaved }) {
                                 <div className="grid gap-4 sm:grid-cols-[140px_1fr]">
                                   <div className="h-32 overflow-hidden rounded-2xl bg-[#eee8e2]">
                                     {place.image ? (
-                                      <img src={place.image} alt={place.title} className="size-full object-cover" />
+                                      <img src={place.image} alt={place.title} onError={(event) => handleImageError(event, place)} className="size-full object-cover" />
                                     ) : (
                                       <div className="grid size-full place-items-center text-center">
                                         <div>
@@ -622,14 +912,14 @@ export default function Results({ savedPlanIds, onToggleSaved }) {
                                     <div className="mt-4 grid gap-2 text-xs text-[#777] sm:grid-cols-2">
                                       <span><Clock3 size={13} className="mr-1 inline" />{optionSchedule(optionIndex, option, stopIndex)}</span>
                                       <span><Navigation size={13} className="mr-1 inline" />{optionTravel(optionIndex, stopIndex, option)} · {optionDistance(optionIndex, stopIndex, option)}</span>
-                                      <span><Timer size={13} className="mr-1 inline" />Visit duration: {place.estimatedStopMinutes} min estimated</span>
+                                      <span><Timer size={13} className="mr-1 inline" />Visit duration: {formatDuration(place.estimatedStopMinutes)} estimated</span>
                                       <span><CalendarDays size={13} className="mr-1 inline" />Opening: {place.openingHours || "Unavailable"}</span>
                                     </div>
                                     <p className="mt-3 text-xs text-[#777]">
                                       Ticket/activity/food price: {place.livePriceUrl ? "Check live provider link" : "Unavailable"} · Exact price unavailable
                                     </p>
                                     <p className="mt-2 text-xs text-[#777]">
-                                      Estimated category spending: ₹{estimatedCost[place.estimatedPriceSymbol || place.price] || 0}
+                                      Estimated category spending: ₹{estimatedCostForPlace(place)}
                                       {" "}per person
                                     </p>
                                     {place.livePriceUrl && (

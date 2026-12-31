@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { useEffect, useLayoutEffect, useState } from "react";
+import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
 import Explore from "./pages/Explore";
 import Home from "./pages/Home";
 import HowItWorks from "./pages/HowItWorks";
@@ -7,6 +7,19 @@ import NotFound from "./pages/NotFound";
 import PlanDetails from "./pages/PlanDetails";
 import Results from "./pages/Results";
 import SavedPlans from "./pages/SavedPlans";
+
+function ScrollToTop() {
+  const { pathname } = useLocation();
+
+  useLayoutEffect(() => {
+    window.history.scrollRestoration = "manual";
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [pathname]);
+
+  return null;
+}
 
 function App() {
   const [storageError, setStorageError] = useState("");
@@ -57,6 +70,7 @@ function App() {
   const savedPlanIds = saved.ids;
   return (
     <BrowserRouter>
+      <ScrollToTop />
       {storageError && <p role="alert" className="px-5 py-2 text-center text-sm text-red-600">{storageError}</p>}
       <Routes>
         <Route

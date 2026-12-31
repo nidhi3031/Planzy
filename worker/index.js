@@ -2,6 +2,37 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
+    if (url.pathname === "/api/geocode") {
+      const query = url.searchParams.get("q")?.trim();
+      if (!query) {
+        return Response.json(
+          { error: "Missing q parameter" },
+          { status: 400 },
+        );
+      }
+      const response = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&addressdetails=1&q=${encodeURIComponent(query)}`,
+        {
+          headers: {
+            "User-Agent": "Planzy/1.0",
+            "Accept-Language": "en",
+          },
+        },
+      );
+      if (!response.ok) {
+        return Response.json(
+          { error: "Nominatim request failed" },
+          { status: response.status },
+        );
+      }
+      const data = await response.json();
+      return Response.json(data, {
+        headers: {
+          "Cache-Control": "public, max-age=300",
+        },
+      });
+    }
+
     if (url.pathname === "/api/banner-images") {
       const corsHeaders = {
         "Access-Control-Allow-Origin": "*",

@@ -502,13 +502,13 @@ function HeroCollage() {
   );
 }
 
-export default function Banner() {
+export default function Banner({ initialPlanner }) {
   return (
     <section className="relative w-full min-h-screen">
       <div data-hero-visual>
         <HeroCollage />
         <div className="mx-auto max-w-7xl px-5 py-8 sm:px-8 sm:py-14 gradient-bg">
-          <PlannerCard />
+          <PlannerCard initialPlanner={initialPlanner} />
         </div>
       </div>
     </section>

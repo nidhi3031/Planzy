@@ -4,7 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useLayoutEffect, useRef, useState } from "react";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
@@ -77,6 +77,8 @@ function MoodCard({ card }) {
 }
 
 export default function Home({ savedPlanIds, onToggleSaved }) {
+  const { state } = useLocation();
+  const initialPlanner = state?.planner;
   const [isModalOpen, setIsModalOpen] = useState(false);
   const homeRef = useRef(null);
   const moodSliderRef = useRef(null);
@@ -157,7 +159,7 @@ export default function Home({ savedPlanIds, onToggleSaved }) {
     <>
       <Navbar overlay />
       <main ref={homeRef}>
-        <Banner />
+        <Banner initialPlanner={initialPlanner} />
         {/* --------------five cards--------------------------------- */}
         <section
           id="examples"

@@ -1,22 +1,53 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-const PlannerCard = () => {
+const PlannerCard = ({ initialPlanner }) => {
   const navigate = useNavigate();
-  const [location, setlocation] = React.useState("PVR Kurla");
-  const [activity, setActivity] = React.useState("Movie");
+  const [location, setlocation] = React.useState(initialPlanner?.location || "PVR Kurla");
+  const [activity, setActivity] = React.useState(initialPlanner?.activity || "Movie");
   const [date, setDate] = React.useState(() => {
+    if (initialPlanner?.date) return initialPlanner.date;
     const now = new Date();
     return new Date(now.getTime() - now.getTimezoneOffset() * 60000)
       .toISOString()
       .slice(0, 10);
   });
-  const [time, setTime] = React.useState("18:00");
-  const [selectedVibes, setSelectedVibes] = useState(["Aesthetic"]);
-  const [travelTime, setTravelTime] = React.useState("30 min");
-  const [budget, setBudget] = React.useState("₹₹");
-  const [company, setCompany] = React.useState("Friends");
-  const [outingDuration, setOutingDuration] = React.useState("4 hours");
+  const [time, setTime] = React.useState(initialPlanner?.time || "18:00");
+  const [startTime, setStartTime] = React.useState(initialPlanner?.startTime || "16:00");
+  const [selectedVibes, setSelectedVibes] = useState(
+    initialPlanner?.selectedVibes ??
+      (initialPlanner?.vibe && initialPlanner.vibe !== "All"
+        ? [initialPlanner.vibe]
+        : ["Aesthetic"]),
+  );
+  const [travelTime, setTravelTime] = React.useState(initialPlanner?.travelTime || "30 min");
+  const [budget, setBudget] = React.useState(initialPlanner?.budget || "₹₹");
+  const [company, setCompany] = React.useState(initialPlanner?.company || "Friends");
+  const [outingDuration, setOutingDuration] = React.useState(initialPlanner?.outingDuration || "4 hours");
+  const [groupSize, setGroupSize] = React.useState(String(initialPlanner?.groupSize || 4));
+  useEffect(() => {
+    setlocation(initialPlanner?.location || "PVR Kurla");
+    setActivity(initialPlanner?.activity || "Movie");
+    setDate(initialPlanner?.date || (() => {
+      const now = new Date();
+      return new Date(now.getTime() - now.getTimezoneOffset() * 60000)
+        .toISOString()
+        .slice(0, 10);
+    })());
+    setTime(initialPlanner?.time || "18:00");
+    setStartTime(initialPlanner?.startTime || "16:00");
+    setSelectedVibes(
+      initialPlanner?.selectedVibes ??
+        (initialPlanner?.vibe && initialPlanner.vibe !== "All"
+          ? [initialPlanner.vibe]
+          : ["Aesthetic"]),
+    );
+    setTravelTime(initialPlanner?.travelTime || "30 min");
+    setBudget(initialPlanner?.budget || "₹₹");
+    setCompany(initialPlanner?.company || "Friends");
+    setOutingDuration(initialPlanner?.outingDuration || "4 hours");
+    setGroupSize(String(initialPlanner?.groupSize || 4));
+  }, [initialPlanner]);
   const handleSubmit = () => {
     const trimmedLocation = location.trim();
     if (!trimmedLocation || !date || !time) return;
@@ -25,11 +56,13 @@ const PlannerCard = () => {
       activity,
       date,
       time,
+      startTime,
       selectedVibes,
       travelTime,
       budget,
       company,
       outingDuration,
+      groupSize: Number(groupSize),
     };
     navigate("/results", {
       state: { planner: plannerData },
@@ -95,12 +128,32 @@ const PlannerCard = () => {
               <option>Shopping</option>
               <option>Restaurant</option>
               <option>Concert</option>
+              <option>Café</option>
+              <option>Adventure</option>
+              <option>Dining</option>
+              <option>Explore</option>
+              <option>Event</option>
               <option>Other</option>
             </select>
           </div>
 
+          <div>
+            <label className="mb-2 block text-sm font-bold text-[#38322f]">
+              Group size
+            </label>
+            <select
+              value={groupSize}
+              onChange={(e) => setGroupSize(e.target.value)}
+              className="h-12 w-full rounded-2xl border border-[#f1ebe5] bg-[#fff7f1] px-4 text-sm outline-none focus:ring-2 focus:ring-[#ffb8a9]"
+            >
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((size) => (
+                <option key={size} value={size}>{size} {size === 1 ? "person" : "people"}</option>
+              ))}
+            </select>
+          </div>
+
           {/* Location, Date and Time */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1.5fr_1fr_1fr]">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1.5fr_1fr_1fr_1fr]">
             <div>
               <label className="mb-2 block text-sm font-bold text-[#38322f]">
                 Location
@@ -113,6 +166,19 @@ const PlannerCard = () => {
                 value={location}
                 onChange={(e) => setlocation(e.target.value)}
                 className="h-12 w-full rounded-2xl border border-[#f1ebe5] bg-[#fff7f1] px-4 text-sm outline-none focus:ring-2 focus:ring-[#ffb8a9]"
+              />
+            </div>
+
+            <div>
+              <label className="mb-2 block text-sm font-bold text-[#38322f]">
+                Outing start time
+              </label>
+              <input
+                type="time"
+                required
+                value={startTime}
+                onChange={(e) => setStartTime(e.target.value)}
+                className="h-12 w-full min-w-0 rounded-2xl border border-[#f1ebe5] bg-[#fff7f1] px-3 text-sm outline-none focus:ring-2 focus:ring-[#ffb8a9]"
               />
             </div>
 
@@ -239,6 +305,7 @@ const PlannerCard = () => {
                 onChange={(e) => setOutingDuration(e.target.value)}
                 className="h-12 w-full rounded-2xl border border-[#f1ebe5] bg-[#fff7f1] px-4 text-sm outline-none focus:ring-2 focus:ring-[#ffb8a9]"
               >
+                <option>1 hour</option>
                 <option>2 hours</option>
                 <option>4 hours</option>
                 <option>6 hours</option>

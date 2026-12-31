@@ -20,11 +20,49 @@ import ReplaceStopModal from "../components/ReplaceStopModal";
 import { findPlan, places } from "../data/mockData";
 import { getPlaceDetails } from "../services/placeService";
 import fallbackImage from "../assets/hero.png";
+import { getFallbackPlaceImage } from "../services/placeService";
+
+const handleImageError = (event, place) => {
+  const image = event.currentTarget;
+  if (image.dataset.fallbackApplied === "local") return;
+  if (image.dataset.fallbackApplied === "category") {
+    image.dataset.fallbackApplied = "local";
+    image.src = fallbackImage;
+    return;
+  }
+  image.dataset.fallbackApplied = "category";
+  image.src = getFallbackPlaceImage(
+    place?.category,
+    place?.title,
+    place?.planner?.activity,
+  );
+};
 
 export default function PlanDetails({ savedPlanIds, savedLivePlans, onToggleSaved }) {
   const { id } = useParams();
   const { state } = useLocation();
   const statePlan = state?.plan?.id === id ? state.plan : undefined;
+  const stateItinerary = state?.itinerary || (() => {
+    try {
+      const stored = JSON.parse(sessionStorage.getItem("afterplan:last-itinerary") || "null");
+      return stored?.id === id ? stored : undefined;
+    } catch {
+      return undefined;
+    }
+  })();
+  const itineraryHeaderPlace =
+    stateItinerary?.stops?.find((place) => place.image) ||
+    stateItinerary?.stops?.[0];
+  const itineraryHeaderImage =
+    itineraryHeaderPlace?.image ||
+    (itineraryHeaderPlace
+      ? getFallbackPlaceImage(
+          itineraryHeaderPlace.category,
+          itineraryHeaderPlace.title,
+          itineraryHeaderPlace.planner?.activity,
+          state?.planner?.selectedVibes?.[0],
+        )
+      : null);
   const savedPlan = savedLivePlans.find((plan) => plan.id === id);
   const storedPlan = (() => {
     try {
@@ -42,9 +80,10 @@ export default function PlanDetails({ savedPlanIds, savedLivePlans, onToggleSave
   const resultPlan = !isExplorePlan
     ? statePlan || savedPlan || storedPlan
     : undefined;
-  const originalPlan = isExplorePlan
+  const originalPlan = stateItinerary || (isExplorePlan
     ? statePlan || savedPlan || storedPlan
-    : resultPlan || findPlan(id);
+    : resultPlan || findPlan(id));
+  const isItineraryPlan = Boolean(stateItinerary);
   const [editablePlaces, setEditablePlaces] = useState(originalPlan?.places || []);
   const [replaceIndex, setReplaceIndex] = useState(null);
   const [placeDetails, setPlaceDetails] = useState(null);
@@ -56,6 +95,11 @@ export default function PlanDetails({ savedPlanIds, savedLivePlans, onToggleSave
       );
     }
   }, [statePlan?.id, state?.explore]);
+  useEffect(() => {
+    if (state?.itinerary) {
+      sessionStorage.setItem("afterplan:last-itinerary", JSON.stringify(state.itinerary));
+    }
+  }, [state?.itinerary?.id]);
   useEffect(() => {
     setEditablePlaces(originalPlan?.places || []);
   }, [id, originalPlan?.id]);
@@ -134,6 +178,31 @@ export default function PlanDetails({ savedPlanIds, savedLivePlans, onToggleSave
           <ArrowLeft size={15} /> Back to ideas
         </Link>
 
+        {isItineraryPlan ? (
+          <section className="relative mt-6 overflow-hidden rounded-4xl bg-[#292522]">
+            {itineraryHeaderImage ? (
+              <img
+                src={itineraryHeaderImage}
+                onError={(event) => handleImageError(event, itineraryHeaderPlace)}
+                alt={originalPlan.title}
+                className="absolute inset-0 size-full object-cover"
+              />
+            ) : null}
+            <div className="absolute inset-0 bg-linear-to-r from-[#211b18]/90 via-[#211b18]/70 to-[#211b18]/35" />
+            <div className="relative max-w-3xl px-6 py-12 text-white sm:px-10 sm:py-16">
+              <span className="rounded-full bg-white/20 px-3 py-1.5 text-xs font-extrabold uppercase tracking-wider backdrop-blur">
+                Complete itinerary · {originalPlan.stops.length} stops
+              </span>
+              <h1 className="mt-5 text-3xl font-extrabold leading-tight sm:text-5xl">{originalPlan.title}</h1>
+              <p className="mt-4 max-w-2xl text-sm leading-6 text-white/85">{originalPlan.reason}</p>
+              <div className="mt-7 flex flex-wrap gap-3 text-xs font-bold">
+                <span className="rounded-full bg-white/15 px-4 py-2">Main activity: {originalPlan.mainActivity}</span>
+                <span className="rounded-full bg-white/15 px-4 py-2">Est. ₹{originalPlan.estimatedBudgetPerPerson?.toLocaleString("en-IN")} per person</span>
+                <span className="rounded-full bg-white/15 px-4 py-2">{originalPlan.neighborhoods?.join(" → ") || "Neighbourhoods unavailable"}</span>
+              </div>
+            </div>
+          </section>
+        ) : (
         <section className="relative mt-6 overflow-hidden rounded-4xl bg-[#e6d6ca]">
           {originalPlan.image ? (
             <img
@@ -220,8 +289,69 @@ export default function PlanDetails({ savedPlanIds, savedLivePlans, onToggleSave
 
           </div>
         </section>
+        )}
 
-        {resultPlan ? (
+        {isItineraryPlan ? (
+          <section className="mt-10">
+            <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-[#ff7f6e]">Your complete route</p>
+            <h2 className="mt-2 text-3xl font-extrabold">Every stop, in the right order</h2>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-[#777]">
+              This route is a planning estimate. Check opening hours, exact prices and transport before you leave.
+            </p>
+            <ol className="mt-8 space-y-5">
+              {originalPlan.stops.map((place, index) => (
+                <li key={place.id} className="overflow-hidden rounded-[28px] border border-[#eee5dc] bg-white shadow-[0_12px_40px_rgba(73,49,34,0.06)]">
+                  <div className="grid md:grid-cols-[260px_1fr]">
+                    <div className="h-52 bg-[#eee8e2] md:h-full">
+                      {place.image || getFallbackPlaceImage(place.category, place.title, place.planner?.activity, state?.planner?.selectedVibes?.[0]) ? (
+                        <img
+                          src={
+                            place.image ||
+                            getFallbackPlaceImage(
+                              place.category,
+                              place.title,
+                              place.planner?.activity,
+                              state?.planner?.selectedVibes?.[0],
+                            )
+                          }
+                          alt={place.title}
+                          onError={(event) => handleImageError(event, place)}
+                          className="size-full object-cover"
+                        />
+                      ) : (
+                        <div className="grid size-full place-items-center text-center text-[#857970]">
+                          <div><MapPin size={28} className="mx-auto" /><p className="mt-2 text-xs font-bold">Photo unavailable</p></div>
+                        </div>
+                      )}
+                    </div>
+                    <div className="p-6 sm:p-7">
+                      <p className="text-xs font-extrabold uppercase tracking-[0.14em] text-[#c46e60]">
+                        Stop {String(index + 1).padStart(2, "0")} · {place.estimatedStopMinutes} min estimated
+                      </p>
+                      <h3 className="mt-2 text-2xl font-extrabold">{place.title}</h3>
+                      <p className="mt-3 text-sm leading-6 text-[#777]">{place.address || "Address unavailable"}</p>
+                      <p className="mt-3 text-sm leading-6 text-[#777]">{place.description}</p>
+                      <div className="mt-5 flex flex-wrap gap-2 text-xs font-bold text-[#665d57]">
+                        {place.vibe?.map((vibe) => <span key={vibe} className="rounded-full bg-[#fff0e9] px-3 py-2">{vibe}</span>)}
+                        <span className="rounded-full bg-[#faf6f1] px-3 py-2">{place.category}</span>
+                      </div>
+                      {place.address && (
+                        <a
+                          href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${place.title} ${place.address}`)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[#ff7f6e]"
+                        >
+                          <MapPin size={15} /> Open this stop in Maps
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </section>
+        ) : resultPlan ? (
           <section className="mt-10 rounded-[25px] bg-white p-6 shadow-[0_8px_30px_rgba(73,49,34,0.06)]">
             <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-[#ff7f6e]">
               Your selected place
