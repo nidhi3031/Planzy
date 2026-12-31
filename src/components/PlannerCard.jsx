@@ -15,15 +15,21 @@ const PlannerCard = () => {
   const [selectedVibes, setSelectedVibes] = useState(["Aesthetic"]);
   const [travelTime, setTravelTime] = React.useState("30 min");
   const [budget, setBudget] = React.useState("₹₹");
+  const [company, setCompany] = React.useState("Friends");
+  const [outingDuration, setOutingDuration] = React.useState("4 hours");
   const handleSubmit = () => {
+    const trimmedLocation = location.trim();
+    if (!trimmedLocation || !date || !time) return;
     const plannerData = {
-      location,
+      location: trimmedLocation,
       activity,
       date,
       time,
       selectedVibes,
       travelTime,
       budget,
+      company,
+      outingDuration,
     };
     navigate("/results", {
       state: { planner: plannerData },
@@ -102,6 +108,7 @@ const PlannerCard = () => {
               <input
                 type="text"
                 required
+                pattern=".*\S.*"
                 placeholder="📍 Enter a place"
                 value={location}
                 onChange={(e) => setlocation(e.target.value)}
@@ -200,6 +207,42 @@ const PlannerCard = () => {
                 <option value="₹₹">₹₹ (₹500–₹1,200)</option>
                 <option value="₹₹₹">₹₹₹ (₹1,200–₹2,500)</option>
                 <option value="₹₹₹₹">₹₹₹₹ (₹2,500+)</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Company and outing duration */}
+          <div className="grid gap-6 sm:grid-cols-2">
+            <div>
+              <label className="mb-2 block text-sm font-bold text-[#38322f]">
+                Who's joining?
+              </label>
+              <select
+                value={company}
+                onChange={(e) => setCompany(e.target.value)}
+                className="h-12 w-full rounded-2xl border border-[#f1ebe5] bg-[#fff7f1] px-4 text-sm outline-none focus:ring-2 focus:ring-[#ffb8a9]"
+              >
+                <option>Solo</option>
+                <option>Duo</option>
+                <option>Friends</option>
+                <option>Family</option>
+                <option>Group</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-2 block text-sm font-bold text-[#38322f]">
+                Outing duration
+              </label>
+              <select
+                value={outingDuration}
+                onChange={(e) => setOutingDuration(e.target.value)}
+                className="h-12 w-full rounded-2xl border border-[#f1ebe5] bg-[#fff7f1] px-4 text-sm outline-none focus:ring-2 focus:ring-[#ffb8a9]"
+              >
+                <option>2 hours</option>
+                <option>4 hours</option>
+                <option>6 hours</option>
+                <option>Full day</option>
               </select>
             </div>
           </div>

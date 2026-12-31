@@ -4,7 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useLayoutEffect, useRef, useState } from "react";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
@@ -28,6 +28,7 @@ import funWithFriendsImage from "../assets/fun-with-frnds.jpg";
 gsap.registerPlugin(ScrollTrigger);
 
 function MoodCard({ card }) {
+  const navigate = useNavigate();
   return (
     <div className="group relative h-[500px] w-full shrink-0 overflow-hidden rounded-xl">
       {/* Background Image */}
@@ -61,7 +62,12 @@ function MoodCard({ card }) {
             ))}
           </div>
 
-          <button className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/25 transition-colors duration-300 hover:bg-[#ff7f6e]">
+          <button
+            type="button"
+            onClick={() => navigate(`/explore?idea=${encodeURIComponent(card.title)}`)}
+            aria-label={`Explore ${card.title}`}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/25 transition-colors duration-300 hover:bg-[#ff7f6e]"
+          >
             <ArrowUpRight size={17} />
           </button>
         </div>
@@ -254,7 +260,6 @@ export default function Home({ savedPlanIds, onToggleSaved }) {
       <PlanOutingModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        onPlanSubmit={() => setIsModalOpen(false)}
       />
     </>
   );

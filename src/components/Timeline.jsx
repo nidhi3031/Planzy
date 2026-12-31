@@ -13,7 +13,7 @@ const icons = {
   Shopping: "🛍️",
 };
 
-export default function Timeline({ places }) {
+export default function Timeline({ places, onReplaceStop }) {
   return (
     <ol className="relative space-y-1">
       {places.map((place, index) => (
@@ -49,6 +49,23 @@ export default function Timeline({ places }) {
                 <MapPin size={12} />
                 {place.category} · {place.distance}
               </p>
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.name)}`}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-2 inline-flex text-xs font-bold text-[#ff7f6e]"
+              >
+                Open in Maps
+              </a>
+              {onReplaceStop && (
+                <button
+                  type="button"
+                  onClick={() => onReplaceStop(index)}
+                  className="ml-3 text-xs font-bold text-[#ff7f6e]"
+                >
+                  Replace stop
+                </button>
+              )}
             </div>
           </div>
         </li>

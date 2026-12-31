@@ -1,30 +1,55 @@
-import { ArrowLeft, Pencil, Sparkles } from "lucide-react";
+import {
+  ArrowLeft,
+  CalendarDays,
+  ChevronDown,
+  ChevronUp,
+  Clock3,
+  MapPin,
+  Navigation,
+  Pencil,
+  Route,
+  Sparkles,
+  Timer,
+  UsersRound,
+  WalletCards,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
-import PlanCard from "../components/PlanCard";
-import { createOutingCombinations, searchPlaces } from "../services/placeService";
+import {
+  getLocationCoordinates,
+  getRouteLegs,
+  buildItineraryOptions,
+  searchPlaces,
+} from "../services/placeService";
+import { previewouting } from "../services/backendService";
 
 export default function Results({ savedPlanIds, onToggleSaved }) {
   const { state } = useLocation();
   const planner = state?.planner || {};
 
-  const [selectedVibes, setSelectedVibes] = useState(() =>
-    planner.selectedVibes || (planner.vibe && planner.vibe !== "All" ? [planner.vibe] : []),
+  const [selectedVibes, setSelectedVibes] = useState(
+    () =>
+      planner.selectedVibes ||
+      (planner.vibe && planner.vibe !== "All" ? [planner.vibe] : []),
   );
   const [apiPlaces, setApiPlaces] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMessage, setLoadingMessage] = useState("Finding the selected venue...");
   const [error, setError] = useState("");
+  const [optionRoutes, setOptionRoutes] = useState([]);
+  const [expandedOption, setExpandedOption] = useState(null);
+  const [venueConfirmed, setVenueConfirmed] = useState(false);
 
   // Helper function to convert price symbol to numeric value for comparison
   const getPriceValue = (priceSymbol) => {
     const priceMap = {
-      'Free': 0,
-      '₹': 1,
-      '₹₹': 2,
-      '₹₹₹': 3,
-      '₹₹₹₹': 4,
+      Free: 0,
+      "₹": 1,
+      "₹₹": 2,
+      "₹₹₹": 3,
+      "₹₹₹₹": 4,
     };
     return priceMap[priceSymbol] ?? 2;
   };
@@ -32,10 +57,10 @@ export default function Results({ savedPlanIds, onToggleSaved }) {
   // Helper function to get max price from user budget
   const getMaxPriceValue = (budget) => {
     const maxPriceMap = {
-      '₹': 1,
-      '₹₹': 2,
-      '₹₹₹': 3,
-      '₹₹₹₹': 4,
+      "₹": 1,
+      "₹₹": 2,
+      "₹₹₹": 3,
+      "₹₹₹₹": 4,
     };
     return maxPriceMap[budget] || 2;
   };
@@ -54,6 +79,22 @@ export default function Results({ savedPlanIds, onToggleSaved }) {
       setError("");
 
       try {
+        const backendResponse = await previewouting({
+          location: String(planner.location),
+          activity: String(planner.activity ?? ""),
+          date: String(planner.date ?? ""),
+          time: String(planner.time ?? ""),
+          travelTime: String(planner.travelTime ?? ""),
+          budget: String(planner.budget ?? ""),
+          company: String(planner.company ?? ""),
+          outingDuration: String(planner.outingDuration ?? ""),
+        });
+        console.log("FastAPI response:", backendResponse);
+      } catch (backendError) {
+        console.error("FastApi request failed:", backendError);
+      }
+
+      try {
         const places = await searchPlaces({
           location: planner.location,
           activity: planner.activity,
@@ -61,6 +102,9 @@ export default function Results({ savedPlanIds, onToggleSaved }) {
           time: planner.time,
           travelTime: planner.travelTime,
           budget: planner.budget,
+          selectedVibes: planner.selectedVibes,
+          company: planner.company,
+          outingDuration: planner.outingDuration,
         });
         if (active) setApiPlaces(places);
       } catch (err) {
@@ -75,29 +119,213 @@ export default function Results({ savedPlanIds, onToggleSaved }) {
     };
 
     fetchPlaces();
-    return () => { active = false; };
-  }, [planner.location, planner.activity, planner.date, planner.time, planner.travelTime, planner.budget]);
+    return () => {
+      active = false;
+    };
+  }, [
+    planner.location,
+    planner.activity,
+    planner.date,
+    planner.time,
+    planner.travelTime,
+    planner.budget,
+  ]);
 
-  // Filter API places according to selected vibe AND budget
+  useEffect(() => {
+    if (!loading) return undefined;
+    const messages = [
+      "Finding the selected venue...",
+      "Searching verified places around the selected area...",
+      "Matching places to your mood...",
+      "Building complete itinerary options...",
+    ];
+    let index = 0;
+    setLoadingMessage(messages[0]);
+    const timer = window.setInterval(() => {
+      index = Math.min(index + 1, messages.length - 1);
+      setLoadingMessage(messages[index]);
+    }, 3500);
+    return () => window.clearInterval(timer);
+  }, [loading]);
+
+  // Keep all city-area places available to itinerary generation.
+  // The selected mood ranks complementary stops; it does not remove restaurants,
+  // cafés or other useful destinations from the itinerary engine.
   const filteredPlaces = apiPlaces.filter((place) => {
-    // Filter by vibe
-    const vibeMatches = selectedVibes.every((selected) =>
-      (place.vibe || []).some((vibe) => vibe.toLowerCase() === selected.toLowerCase()),
-    );
-
-    // Filter by budget if provided
     let budgetMatches = true;
     if (planner.budget) {
       const userMaxPrice = getMaxPriceValue(planner.budget);
-      const placePrice = getPriceValue(place.price);
+      const placePrice = getPriceValue(place.estimatedPriceSymbol || place.price);
       budgetMatches = placePrice <= userMaxPrice;
     }
 
-    return vibeMatches && budgetMatches;
+    return budgetMatches;
   });
+  const unverifiedSelectedVenue = filteredPlaces.find(
+    (place) => place.selectedVenueUnverified || place.selectedVenueNeedsConfirmation,
+  );
 
+  const mainActivityPlaces = filteredPlaces
+    .filter((place) => place.isMainActivity)
+    .sort((a, b) => (b.qualityScore || 0) - (a.qualityScore || 0) ||
+      a.distance - b.distance)
+    .slice(0, 6);
+
+  const anchor =
+    filteredPlaces.find(
+      (place) => place.selectedVenueUnverified || place.selectedVenueAnchor,
+    ) || mainActivityPlaces[0];
+  const itineraryOptions = buildItineraryOptions(filteredPlaces, {
+    ...planner,
+    selectedVibes,
+  });
+  const optionKey = itineraryOptions
+    .map((option) => option.stops.map((place) => place.id).join("|"))
+    .join("||");
+  useEffect(() => {
+    let active = true;
+    const fetchOptionRoutes = async () => {
+      if (!optionKey || !planner.location?.trim()) {
+        setOptionRoutes([]);
+        return;
+      }
+      try {
+        const routes = await Promise.all(
+          itineraryOptions.map(async (option) => {
+            const unverifiedAnchor = option.stops.find(
+              (place) => place.selectedVenueUnverified,
+            );
+            const origin = unverifiedAnchor
+              ? { lat: unverifiedAnchor.lat, lon: unverifiedAnchor.lon }
+              : await getLocationCoordinates(planner.location);
+            const route = await getRouteLegs([
+              { lat: origin.lat, lon: origin.lon },
+              ...option.stops.map((place) => ({ lat: place.lat, lon: place.lon })),
+            ], "drive");
+            return route.legs;
+          }),
+        );
+        if (active) setOptionRoutes(routes);
+      } catch (routeError) {
+        console.error("Option route times unavailable:", routeError);
+        if (active) setOptionRoutes([]);
+      }
+    };
+    fetchOptionRoutes();
+    return () => {
+      active = false;
+    };
+  }, [optionKey, planner.location]);
+
+  const estimatedCost = { Free: 0, "₹": 500, "₹₹": 1200, "₹₹₹": 2500, "₹₹₹₹": 2500 };
+  const companyCount = {
+    Solo: 1,
+    Duo: 2,
+    Friends: 4,
+    Family: 4,
+    Group: 6,
+  }[planner.company] || 1;
+  const optionBudget = (option) => {
+    const perPerson = option.stops.reduce(
+      (total, place) =>
+        total + (estimatedCost[place.estimatedPriceSymbol || place.price] || 0),
+      0,
+    );
+    return {
+      perPerson,
+      group: perPerson * companyCount,
+    };
+  };
+  const optionTravel = (optionIndex, stopIndex, option) => {
+    const stop = option?.stops?.[stopIndex];
+    if (stop?.selectedVenueUnverified ||
+        option?.stops?.some((place) => place.selectedVenueUnverified)) {
+      return "Venue coordinates unavailable";
+    }
+    const leg = optionRoutes[optionIndex]?.[stopIndex];
+    return leg?.seconds ? `${Math.ceil(leg.seconds / 60)} min travel` : "Travel time unavailable";
+  };
+  const optionDistance = (optionIndex, stopIndex, option) => {
+    const stop = option?.stops?.[stopIndex];
+    if (stop?.selectedVenueUnverified ||
+        option?.stops?.some((place) => place.selectedVenueUnverified)) {
+      return "Distance unavailable";
+    }
+    const leg = optionRoutes[optionIndex]?.[stopIndex];
+    return leg?.distanceMeters
+      ? `${(leg.distanceMeters / 1000).toFixed(1)} km`
+      : "Distance unavailable";
+  };
+  const optionSchedule = (optionIndex, option, stopIndex) => {
+    const selectedTime = planner.time && /^\d{2}:\d{2}$/.test(planner.time)
+      ? Number(planner.time.slice(0, 2)) * 60 + Number(planner.time.slice(3))
+      : 18 * 60;
+    const anchorIndex = option.stops.findIndex((place) => place.id === anchor.id);
+    const stop = option.stops[stopIndex];
+    const stopMinutes = stop?.estimatedStopMinutes || 60;
+    const formatClock = (minutes) => {
+      const rounded = Math.round(minutes);
+      const normalized = ((rounded % 1440) + 1440) % 1440;
+      const hour = Math.floor(normalized / 60);
+      const minute = normalized % 60;
+      return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+    };
+    if (stopIndex === anchorIndex) {
+      const anchorStart = selectedTime - stopMinutes;
+      return `Estimated ${formatClock(anchorStart)}–${formatClock(selectedTime)} · selected time is activity end`;
+    }
+    if (stopIndex < anchorIndex) {
+      let cursor = selectedTime - (anchor?.estimatedStopMinutes || 150);
+      for (let index = anchorIndex - 1; index >= stopIndex; index -= 1) {
+        const leg = optionRoutes[optionIndex]?.[index + 1]?.seconds || 0;
+        cursor -= leg / 60;
+        const duration = option.stops[index]?.estimatedStopMinutes || 60;
+        const end = cursor;
+        const start = end - duration;
+        if (index === stopIndex) {
+          return `Estimated ${formatClock(start)}–${formatClock(end)} · before main activity`;
+        }
+        cursor = start;
+      }
+    }
+    let cursor = selectedTime;
+    for (let index = anchorIndex + 1; index <= stopIndex; index += 1) {
+      const leg = optionRoutes[optionIndex]?.[index]?.seconds || 0;
+      cursor += leg / 60;
+      const duration = option.stops[index]?.estimatedStopMinutes || 60;
+      const start = cursor;
+      const end = start + duration;
+      if (index === stopIndex) {
+        return `Estimated ${formatClock(start)}–${formatClock(end)} · after main activity`;
+      }
+      cursor = end;
+    }
+    return "Estimated timing unavailable";
+  };
+  const optionTiming = (option, index) => {
+    if (option.stops[index]?.id === anchor.id) {
+      return planner.activity === "Movie"
+        ? `Main movie experience · ends at ${planner.time || "selected time"}`
+        : `Main ${planner.activity || "activity"} · ${planner.time || "selected time"}`;
+    }
+    return index < option.stops.findIndex((place) => place.id === anchor.id)
+      ? "Before main activity"
+      : "After main activity";
+  };
+  const optionTotalDuration = (optionIndex, option) => {
+    const routeSeconds = (optionRoutes[optionIndex] || []).reduce(
+      (total, leg) => total + (leg?.seconds || 0),
+      0,
+    );
+    const stopMinutes = option.stops.reduce(
+      (total, place) => total + (place.estimatedStopMinutes || 0),
+      0,
+    );
+    return routeSeconds
+      ? `${Math.ceil((routeSeconds + stopMinutes * 60) / 60)} min estimated total`
+      : `${stopMinutes} min estimated stop time · route unavailable`;
+  };
   const vibes = ["All", "Aesthetic", "Chill", "Fun", "Romantic", "Adventurous"];
-  const combinations = createOutingCombinations(filteredPlaces, { ...planner, selectedVibes });
 
   return (
     <>
@@ -120,152 +348,314 @@ export default function Results({ savedPlanIds, onToggleSaved }) {
           </p>
 
           <h1 className="mt-2 text-3xl font-extrabold sm:text-4xl">
-            We found {filteredPlaces.length} nearby places ✨
+            Complete outing options for your plan ✨
           </h1>
 
           <p className="mt-2 text-sm text-[#777]">
-            Places near {planner.location || "your location"}, based on your
-            outing.
+            Built around {planner.activity || "your main activity"}, your mood,
+            company, budget and available time.
           </p>
         </div>
 
         {/* Existing plan */}
-        <section className="mt-7 flex flex-wrap items-center justify-between gap-4 rounded-[22px] bg-[#fff0e9] p-4 sm:px-5">
-          <div className="flex items-center gap-3 flex-1">
-            <span className="grid size-11 place-items-center rounded-2xl bg-white text-xl">
-              🎉
-            </span>
-
-            <div className="flex-1">
-              <p className="text-xs font-extrabold uppercase tracking-wider text-[#a66b61]">
-                Your Outing Details
+        <section className="mt-8 overflow-hidden rounded-[28px] border border-[#eee5dc] bg-white shadow-[0_12px_40px_rgba(73,49,34,0.06)]">
+          <div className="flex flex-col gap-5 border-b border-[#eee5dc] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-7">
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-[#ff7f6e]">
+                Your outing details
               </p>
-
-              <p className="mt-1 text-sm font-extrabold">
-                {planner.activity || "Your activity"} at{" "}
-                {planner.location || "your location"}
-              </p>
-
-              <div className="mt-2 flex flex-wrap gap-2 text-xs">
-                {planner.selectedVibes?.length > 0 && (
-                  <span className="rounded-full bg-white/60 px-3 py-1 font-semibold text-[#796e66]">
-                    Vibe: {planner.selectedVibes.join(", ")}
-                  </span>
-                )}
-                {planner.budget && (
-                  <span className="rounded-full bg-white/60 px-3 py-1 font-semibold text-[#796e66]">
-                    Budget: {planner.budget}
-                  </span>
-                )}
-                {planner.time && (
-                  <span className="rounded-full bg-white/60 px-3 py-1 font-semibold text-[#796e66]">
-                    {planner.date && `${planner.date} · `}{planner.time} {planner.time !== "Now" && "(activity ends)"}
-                  </span>
-                )}
+              <h2 className="mt-2 text-2xl font-extrabold text-[#292522]">
+                {planner.activity || "Your activity"} at {planner.location || "your location"}
+              </h2>
+            </div>
+            <Link
+              to="/"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#292522] px-5 text-sm font-bold text-white transition hover:bg-[#ff7f6e] hover:text-[#292522]"
+            >
+              <Pencil size={15} />
+              Edit plan
+            </Link>
+          </div>
+          <div className="grid gap-px bg-[#eee5dc] sm:grid-cols-2 lg:grid-cols-4">
+            <div className="flex items-center gap-3 bg-white p-5">
+              <Sparkles size={18} className="text-[#ff7f6e]" />
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#948980]">Mood</p>
+                <p className="mt-1 text-sm font-extrabold">{planner.selectedVibes?.join(", ") || "Any mood"}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 bg-white p-5">
+              <UsersRound size={18} className="text-[#ff7f6e]" />
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#948980]">Company</p>
+                <p className="mt-1 text-sm font-extrabold">{planner.company || "Not selected"}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 bg-white p-5">
+              <WalletCards size={18} className="text-[#ff7f6e]" />
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#948980]">Budget</p>
+                <p className="mt-1 text-sm font-extrabold">{planner.budget || "Not selected"}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 bg-white p-5">
+              <Timer size={18} className="text-[#ff7f6e]" />
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#948980]">Duration</p>
+                <p className="mt-1 text-sm font-extrabold">{planner.outingDuration || "Not selected"}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 bg-white p-5 sm:col-span-2">
+              <CalendarDays size={18} className="text-[#ff7f6e]" />
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#948980]">Date and time</p>
+                <p className="mt-1 text-sm font-extrabold">
+                  {planner.date || "Date unavailable"} · {planner.time || "Time unavailable"}
+                  {planner.time !== "Now" && planner.time ? " (activity ends)" : ""}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 bg-white p-5 sm:col-span-2">
+              <MapPin size={18} className="text-[#ff7f6e]" />
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#948980]">Selected location</p>
+                <p className="mt-1 text-sm font-extrabold">{planner.location || "Location unavailable"}</p>
               </div>
             </div>
           </div>
-
-          <Link
-            to="/"
-            className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2.5 text-xs font-extrabold text-[#63584f] hover:bg-[#fffaf6]"
-          >
-            <Pencil size={13} />
-            Edit plan
-          </Link>
         </section>
 
         {/* Working vibe filters */}
-        <div className="mt-7 flex flex-wrap gap-2">
+        <div className="mt-8 flex flex-wrap gap-2 rounded-[24px] border border-[#eee5dc] bg-[#faf6f1] p-3">
           {vibes.map((vibe) => (
             <button
               key={vibe}
               type="button"
-              aria-pressed={vibe === "All" ? selectedVibes.length === 0 : selectedVibes.includes(vibe)}
-              onClick={() => setSelectedVibes((current) =>
-                vibe === "All" ? [] : current.includes(vibe)
-                  ? current.filter((item) => item !== vibe)
-                  : [...current, vibe],
-              )}
-              className={`rounded-full border px-4 py-2 text-xs font-bold ${
-                (vibe === "All" ? selectedVibes.length === 0 : selectedVibes.includes(vibe))
-                  ? "border-[#292522] bg-[#292522] text-white"
-                  : "border-[#f1ebe5] bg-white text-[#716963]"
+              aria-pressed={
+                vibe === "All"
+                  ? selectedVibes.length === 0
+                  : selectedVibes.includes(vibe)
+              }
+              onClick={() => {
+                if (vibe === "All") {
+                  setSelectedVibes([]);
+                } else {
+                  setSelectedVibes((current) =>
+                    current[0] === vibe ? [] : [vibe],
+                  );
+                }
+              }}
+              className={`min-h-11 rounded-full border px-5 text-sm font-bold transition ${
+                (
+                  vibe === "All"
+                    ? selectedVibes.length === 0
+                    : selectedVibes.includes(vibe)
+                )
+                  ? "border-[#292522] bg-[#292522] text-white shadow-sm"
+                  : "border-transparent bg-white text-[#716963] hover:border-[#ffb5a9] hover:text-[#292522]"
               }`}
             >
               {vibe}
             </button>
           ))}
         </div>
-        <p className="mt-3 text-xs text-[#867b73]">
-          Select multiple vibes to match all of them. Prices are estimates; opening hours must be checked.
-          {planner.travelTime && ` ${planner.travelTime} uses an approximate walking-distance radius, not a route time.`}
-        </p>
 
-        {/* Places heading */}
-        <div className="mt-5 flex items-center justify-between">
-          <p className="text-xs font-bold text-[#867b73]">
-            {filteredPlaces.length} nearby places
-          </p>
+        <section className="mt-10">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-[#ff7f6e]">
+                Complete itinerary options
+              </p>
+              <h2 className="mt-2 text-2xl font-extrabold">
+                Where to go, in what order
+              </h2>
+            </div>
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#948980]">
+              <Sparkles size={13} className="text-[#d3a739]" />
+              City-area discovery · route times from Geoapify
+            </span>
+          </div>
 
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#948980]">
-            <Sparkles size={13} className="text-[#d3a739]" />
-            Based on your location
-          </span>
-        </div>
-
-        {/* API results */}
-        <div className="mt-5 grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-2">
           {loading ? (
-            <p className="col-span-full py-10 text-center text-sm text-[#777]">
-              Finding places near {planner.location}...
-            </p>
+            <p className="mt-6 text-sm text-[#777]">{loadingMessage}</p>
           ) : error ? (
-            <p className="col-span-full py-10 text-center text-sm text-red-500">
-              {error}
-            </p>
-          ) : filteredPlaces.length > 0 ? (
-            filteredPlaces.map((place, index) => (
-              <div
-                key={place.id}
-                className="min-w-0 animate-slide-up"
-                style={{
-                  animationDelay: `${index * 45}ms`,
-                }}
-              >
-                <PlanCard
-                  plan={{ ...place, planner: { ...planner, selectedVibes } }}
-                  isSaved={savedPlanIds.includes(place.id)}
-                  onSave={onToggleSaved}
-                  detailsState={{ plan: place, planner: { ...planner, selectedVibes } }}
-                />
+            <p className="mt-6 text-sm text-red-500">{error}</p>
+          ) : unverifiedSelectedVenue && !venueConfirmed ? (
+            <div className="mt-6 rounded-[28px] border border-[#f1d8ce] bg-[#fffaf6] p-6">
+              <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-[#ff7f6e]">
+                Confirm selected venue
+              </p>
+              <h3 className="mt-2 text-2xl font-extrabold">
+                {unverifiedSelectedVenue.title}
+              </h3>
+              <p className="mt-3 text-sm leading-6 text-[#777]">
+                Planzy found multiple possible matches or could not verify this exact venue.
+                It will not replace it with another venue. Confirm it only if this is
+                the exact place you meant.
+              </p>
+              <div className="mt-5 flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  onClick={() => setVenueConfirmed(true)}
+                  className="min-h-12 rounded-full bg-[#292522] px-5 text-sm font-bold text-white"
+                >
+                  Use this selected venue
+                </button>
+                <Link
+                  to="/"
+                  className="inline-flex min-h-12 items-center rounded-full border border-[#292522] px-5 text-sm font-bold text-[#292522]"
+                >
+                  Edit location
+                </Link>
               </div>
-            ))
+            </div>
+          ) : itineraryOptions.length > 0 ? (
+            <div className="mt-6 grid gap-6 lg:grid-cols-2">
+              {itineraryOptions.map((option, optionIndex) => {
+                const budget = optionBudget(option);
+                const expanded = expandedOption === optionIndex;
+                const cardImage = option.stops.find((place) => place.image)?.image;
+                return (
+                  <article key={option.title} className="overflow-hidden rounded-[28px] border border-[#eee5dc] bg-white shadow-[0_14px_50px_rgba(72,48,31,0.08)]">
+                    <div className="relative h-52 overflow-hidden bg-[#eee8e2]">
+                      {cardImage ? (
+                        <img src={cardImage} alt={option.stops.find((place) => place.image)?.title || option.title} className="size-full object-cover" />
+                      ) : (
+                        <div className="grid size-full place-items-center bg-gradient-to-br from-[#f4eee8] to-[#e7dfd7] text-center">
+                          <div>
+                            <MapPin size={28} className="mx-auto text-[#b0a49b]" />
+                            <p className="mt-2 text-xs font-bold text-[#857970]">Venue photo unavailable</p>
+                          </div>
+                        </div>
+                      )}
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/10 to-transparent" />
+                      <span className="absolute left-5 top-5 rounded-full bg-white/95 px-3 py-1.5 text-xs font-extrabold text-[#514943]">
+                        Option {optionIndex + 1}
+                      </span>
+                      <p className="absolute bottom-4 left-5 right-5 text-sm font-bold text-white">
+                        {option.neighborhoods?.join(" → ") || "Neighbourhood unavailable"}
+                      </p>
+                    </div>
+
+                    <div className="p-5 sm:p-7">
+                      <h3 className="text-2xl font-extrabold leading-tight text-[#292522]">{option.title}</h3>
+                      <p className="mt-3 text-sm leading-6 text-[#777]">{option.reason}</p>
+
+                      <div className="mt-5 rounded-2xl bg-[#fffaf6] p-4">
+                        <p className="text-xs font-extrabold uppercase tracking-[0.14em] text-[#ff7f6e]">Main activity</p>
+                        <p className="mt-2 text-base font-extrabold text-[#292522]">{option.mainActivity}</p>
+                        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-[#746a63]">
+                          {option.stops.map((place, index) => (
+                            <span key={place.id} className="inline-flex items-center gap-2">
+                              {index > 0 && <span className="text-[#c8bbb2]">→</span>}
+                              <span className="font-bold">{place.title}</span>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="mt-5 grid grid-cols-2 gap-3 text-sm">
+                        <div className="rounded-2xl border border-[#eee5dc] p-4">
+                          <Timer size={17} className="text-[#ff7f6e]" />
+                          <p className="mt-2 text-xs font-bold uppercase tracking-wider text-[#948980]">Total duration</p>
+                          <p className="mt-1 font-extrabold">{optionTotalDuration(optionIndex, option)}</p>
+                        </div>
+                        <div className="rounded-2xl border border-[#eee5dc] p-4">
+                          <WalletCards size={17} className="text-[#ff7f6e]" />
+                          <p className="mt-2 text-xs font-bold uppercase tracking-wider text-[#948980]">Per person</p>
+                          <p className="mt-1 font-extrabold">₹{budget.perPerson.toLocaleString("en-IN")} estimated</p>
+                        </div>
+                        <div className="rounded-2xl border border-[#eee5dc] p-4">
+                          <UsersRound size={17} className="text-[#ff7f6e]" />
+                          <p className="mt-2 text-xs font-bold uppercase tracking-wider text-[#948980]">Group total</p>
+                          <p className="mt-1 font-extrabold">₹{budget.group.toLocaleString("en-IN")} estimated</p>
+                        </div>
+                        <div className="rounded-2xl border border-[#eee5dc] p-4">
+                          <Route size={17} className="text-[#ff7f6e]" />
+                          <p className="mt-2 text-xs font-bold uppercase tracking-wider text-[#948980]">Stops</p>
+                          <p className="mt-1 font-extrabold">{option.stops.length} destinations</p>
+                        </div>
+                      </div>
+
+                      <p className="mt-4 text-xs leading-5 text-[#8a817a]">
+                        Exact ticket, menu and transport prices are unavailable. Category estimates are shown only as planning totals.
+                      </p>
+
+                      <button
+                        type="button"
+                        onClick={() => setExpandedOption(expanded ? null : optionIndex)}
+                        className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#292522] px-5 text-sm font-bold text-white transition hover:bg-[#ff7f6e] hover:text-[#292522]"
+                      >
+                        {expanded ? "Close full itinerary" : "View Full Itinerary"}
+                        {expanded ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
+                      </button>
+
+                      {expanded && (
+                        <div className="mt-7 border-t border-[#eee5dc] pt-7">
+                          <p className="text-xs font-extrabold uppercase tracking-[0.15em] text-[#ff7f6e]">Full itinerary timeline</p>
+                          <ol className="mt-6 space-y-5">
+                            {option.stops.map((place, stopIndex) => (
+                              <li key={place.id} className="relative rounded-[24px] border border-[#eee5dc] bg-[#fffaf6] p-4 sm:p-5">
+                                <div className="grid gap-4 sm:grid-cols-[140px_1fr]">
+                                  <div className="h-32 overflow-hidden rounded-2xl bg-[#eee8e2]">
+                                    {place.image ? (
+                                      <img src={place.image} alt={place.title} className="size-full object-cover" />
+                                    ) : (
+                                      <div className="grid size-full place-items-center text-center">
+                                        <div>
+                                          <MapPin size={22} className="mx-auto text-[#b0a49b]" />
+                                          <p className="mt-2 text-xs font-bold text-[#857970]">Photo unavailable</p>
+                                        </div>
+                                      </div>
+                                    )}
+                                  </div>
+                                  <div>
+                                    <p className="text-xs font-extrabold uppercase tracking-[0.12em] text-[#c46e60]">
+                                      {String(stopIndex + 1).padStart(2, "0")} · {optionTiming(option, stopIndex)}
+                                    </p>
+                                    <h4 className="mt-2 text-xl font-extrabold">{place.title}</h4>
+                                    <p className="mt-2 text-sm leading-6 text-[#777]">{place.address || "Address unavailable"}</p>
+                                    <p className="mt-2 text-sm leading-6 text-[#777]">{place.description}</p>
+                                    <p className="mt-3 text-sm font-bold text-[#514943]">
+                                      Why this stop: {place.vibe?.join(", ") || "Relevant experience"}.
+                                    </p>
+                                    <div className="mt-4 grid gap-2 text-xs text-[#777] sm:grid-cols-2">
+                                      <span><Clock3 size={13} className="mr-1 inline" />{optionSchedule(optionIndex, option, stopIndex)}</span>
+                                      <span><Navigation size={13} className="mr-1 inline" />{optionTravel(optionIndex, stopIndex, option)} · {optionDistance(optionIndex, stopIndex, option)}</span>
+                                      <span><Timer size={13} className="mr-1 inline" />Visit duration: {place.estimatedStopMinutes} min estimated</span>
+                                      <span><CalendarDays size={13} className="mr-1 inline" />Opening: {place.openingHours || "Unavailable"}</span>
+                                    </div>
+                                    <p className="mt-3 text-xs text-[#777]">
+                                      Ticket/activity/food price: {place.livePriceUrl ? "Check live provider link" : "Unavailable"} · Exact price unavailable
+                                    </p>
+                                    <p className="mt-2 text-xs text-[#777]">
+                                      Estimated category spending: ₹{estimatedCost[place.estimatedPriceSymbol || place.price] || 0}
+                                      {" "}per person
+                                    </p>
+                                    {place.livePriceUrl && (
+                                      <a href={place.livePriceUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex text-sm font-bold text-[#ff7f6e]">
+                                        Check live price
+                                      </a>
+                                    )}
+                                  </div>
+                                </div>
+                              </li>
+                            ))}
+                          </ol>
+                        </div>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
           ) : (
-            <p className="col-span-full py-10 text-center text-sm text-[#777]">
-              No places match these preferences. Try different vibes, a larger travel radius, or another budget.
+            <p className="mt-6 text-sm text-[#777]">
+              No complete itinerary could be built for this mood near the selected venue.
+              Try another mood, a nearby area or a verified cinema.
             </p>
           )}
-        </div>
-        {!loading && !error && combinations.length > 0 && (
-          <section className="mt-10">
-            <h2 className="text-2xl font-extrabold">Combine nearby stops</h2>
-            <p className="mt-2 text-sm text-[#777]">
-              Suggested pairs, not timed routes. Check each stop’s hours and travel before visiting.
-            </p>
-            <div className="mt-5 grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-2">
-              {combinations.map((plan) => (
-                <PlanCard
-                  key={plan.id}
-                  plan={plan}
-                  isSaved={savedPlanIds.includes(plan.id)}
-                  onSave={onToggleSaved}
-                  detailsState={{ plan, planner: plan.planner }}
-                />
-              ))}
-            </div>
-          </section>
-        )}
+        </section>
       </main>
 
       <Footer />

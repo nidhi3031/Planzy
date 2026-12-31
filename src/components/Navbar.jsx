@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Heart, Menu, Sparkles, UserRound, X } from "lucide-react";
+import { Heart, Menu, Sparkles, X } from "lucide-react";
 import { Link, NavLink } from "react-router-dom";
 
 const navItems = [
@@ -46,13 +46,6 @@ export default function Navbar({ overlay = false }) {
           >
             <Heart size={16} /> Saved
           </Link>
-          <button
-            type="button"
-            aria-label="Profile"
-            className="grid size-10 place-items-center rounded-full bg-[#eee8ff] text-[#6954ae] transition hover:scale-105"
-          >
-            <UserRound size={18} />
-          </button>
         </div>
         <button
           type="button"

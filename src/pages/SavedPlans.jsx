@@ -45,7 +45,11 @@ export default function SavedPlans({ savedPlanIds, savedLivePlans, onToggleSaved
                 plan={plan}
                 isSaved
                 onSave={onToggleSaved}
-                detailsState={plan.source === "live" ? { plan, planner: plan.planner } : undefined}
+                detailsState={
+                  plan.source === "live" || plan.source === "explore"
+                    ? { plan, planner: plan.planner, explore: plan.source === "explore" }
+                    : undefined
+                }
               />
             ))}
           </div>

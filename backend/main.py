@@ -1,6 +1,36 @@
 from fastapi import FastAPI
+from pydantic import BaseModel
+from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI() 
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins= [
+         "http://localhost:5173",
+          "http://127.0.0.1:5173"
+    ],
+    allow_credentials= True,
+    allow_methods=["*"],
+    allow_headers=["*"]
+)
+
+class OutingRequest(BaseModel): 
+    location:str
+    activity:str
+    date:str
+    time:str
+    travelTime:str # compulasory field
+    budget:str | None = None # Optional field for budget
+
+
+@app.post("/outings/preview")
+def preview_outing(outing:OutingRequest):
+    return{
+        "message": "Outing details received successfully",
+        "outing": outing
+    }
+
 @app.get("/places")
 def  get_places(): 
     return{

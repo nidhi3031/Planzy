@@ -5,6 +5,11 @@ import { MotionPathPlugin } from "gsap/MotionPathPlugin";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useNavigate } from "react-router-dom";
 import PlannerCard from "./PlannerCard";
+import aestheticDaysImage from "../assets/aesthetic-days.jpg";
+import chillEveningImage from "../assets/chill-evening.jpg";
+import dateNightImage from "../assets/date-night.jpg";
+import foodAdventureImage from "../assets/food-adventure.jpg";
+import funWithFriendsImage from "../assets/fun-with-frnds.jpg";
 
 gsap.registerPlugin(MotionPathPlugin, ScrollTrigger);
 const CARD_EXIT_DURATION = 0.1;
@@ -90,6 +95,17 @@ const CARD_SETS = [
     y: 100 - card.y,
   })),
 ];
+const FALLBACK_BANNER_IMAGES = [
+  aestheticDaysImage,
+  chillEveningImage,
+  dateNightImage,
+  foodAdventureImage,
+  funWithFriendsImage,
+].map((image, index) => ({
+  id: `fallback-${index}`,
+  image,
+  alt: "Planzy outing inspiration",
+}));
 
 function HeroCollage() {
   const navigate = useNavigate();
@@ -147,8 +163,18 @@ function HeroCollage() {
           });
         }
       } catch (error) {
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted) {
           console.error("Banner images failed", error);
+          const fallbackSet = CARD_PLACEMENTS.map(
+            (_, index) => FALLBACK_BANNER_IMAGES[index % FALLBACK_BANNER_IMAGES.length],
+          );
+          setImageSets((previous) => {
+            if (!previous.length) return CARD_SETS.map(() => fallbackSet);
+            return previous.map((set, index) =>
+              index === setIndex ? fallbackSet : set,
+            );
+          });
+        }
       }
     };
     CARD_SETS.forEach((_, index) => fetchImages(index));

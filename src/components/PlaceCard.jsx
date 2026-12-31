@@ -1,21 +1,24 @@
 import { MapPin, Star } from "lucide-react";
+import fallbackImage from "../assets/hero.png";
 
 export default function PlaceCard({ place, onClick, selected = false }) {
   const content = (
     <>
       <div className="relative aspect-[1.55/1] overflow-hidden bg-[#efe5dc]">
         <img
-          src={place.image}
+          src={place.image || fallbackImage}
           alt={place.name}
           className="size-full object-cover transition duration-500 group-hover:scale-105"
         />
         <span className="absolute left-3 top-3 rounded-full bg-white/90 px-3 py-1.5 text-xs font-extrabold text-[#514943] backdrop-blur">
           {place.category}
         </span>
-        <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1.5 text-xs font-extrabold text-[#514943]">
-          <Star size={12} className="fill-[#f5bd50] text-[#f5bd50]" />
-          {place.rating}
-        </span>
+        {place.rating && (
+          <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1.5 text-xs font-extrabold text-[#514943]">
+            <Star size={12} className="fill-[#f5bd50] text-[#f5bd50]" />
+            {place.rating}
+          </span>
+        )}
       </div>
       <div className="p-4">
         <div className="flex items-start justify-between gap-3">

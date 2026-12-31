@@ -2,7 +2,7 @@ import { ArrowRight, MapPin, X } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-export default function PlanOutingModal({ isOpen, onClose, onPlanSubmit }) {
+export default function PlanOutingModal({ isOpen, onClose }) {
   const [location, setLocation] = useState("");
   const navigate = useNavigate();
 

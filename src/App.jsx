@@ -49,7 +49,7 @@ function App() {
         ids: isSaved ? current.ids.filter((id) => id !== plan.id) : [...current.ids, plan.id],
         live: isSaved
           ? current.live.filter((item) => item.id !== plan.id)
-          : plan.source === "live" ? [...current.live.filter((item) => item.id !== plan.id), plan] : current.live,
+          : plan.source === "live" || plan.source === "explore" ? [...current.live.filter((item) => item.id !== plan.id), plan] : current.live,
       };
     });
   };

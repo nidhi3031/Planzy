@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { jsPDF } from "jspdf";
 import { useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import Footer from "../components/Footer";
 import Navbar from "../components/Navbar";
 import { exploreGroups, exploreItineraries } from "../data/exploreItineraries";
@@ -153,13 +154,19 @@ function ItineraryCard({ itinerary, group }) {
           ))}
         </ol>
 
+        <Link
+          to={`/plans/${encodeURIComponent(itinerary.id)}`}
+          state={{ plan: itinerary, explore: true }}
+          className="mt-7 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#292522] px-5 text-sm font-bold text-white transition hover:bg-[#ff7f6e] hover:text-[#292522]"
+        >
+          View complete route <Sparkles size={17} />
+        </Link>
         <button
           type="button"
           onClick={() => downloadItineraryPdf(itinerary, group)}
-          className="mt-7 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#292522] px-5 text-sm font-bold text-white transition hover:bg-[#ff7f6e] hover:text-[#292522]"
+          className="mt-3 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-[#292522] px-5 text-sm font-bold text-[#292522]"
         >
-          <Download size={17} />
-          Save itinerary as PDF
+          <Download size={17} /> Save itinerary as PDF
         </button>
       </div>
     </article>
@@ -168,11 +175,19 @@ function ItineraryCard({ itinerary, group }) {
 
 export default function Explore() {
   const [activeGroup, setActiveGroup] = useState("solo");
+  const [searchTerm, setSearchTerm] = useState("");
   const [searchParams] = useSearchParams();
   const idea = searchParams.get("idea")?.trim();
   const group = exploreGroups.find((item) => item.id === activeGroup);
+  const normalizedSearch = searchTerm.trim().toLowerCase();
   const itineraries = exploreItineraries.filter(
-    (itinerary) => itinerary.group === activeGroup,
+    (itinerary) =>
+      itinerary.group === activeGroup &&
+      (!normalizedSearch ||
+        [itinerary.title, itinerary.area, itinerary.description, ...itinerary.stops.map((stop) => stop.name)]
+          .join(" ")
+          .toLowerCase()
+          .includes(normalizedSearch)),
   );
 
   return (
@@ -211,6 +226,19 @@ export default function Explore() {
               </p>
             </div>
           )}
+
+          <label className="mb-6 block">
+            <span className="mb-2 block text-xs font-extrabold uppercase tracking-[0.14em] text-[#756b63]">
+              Search curated routes
+            </span>
+            <input
+              type="search"
+              value={searchTerm}
+              onChange={(event) => setSearchTerm(event.target.value)}
+              placeholder="Search area, route or stop"
+              className="h-12 w-full rounded-2xl border border-[#eee5dc] bg-white px-4 text-sm outline-none focus:border-[#ff7f6e]"
+            />
+          </label>
 
           <div className="grid gap-3 sm:grid-cols-3">
             {exploreGroups.map((option) => {
@@ -272,6 +300,11 @@ export default function Explore() {
               />
             ))}
           </div>
+          {itineraries.length === 0 && (
+            <p className="mt-8 rounded-2xl bg-white p-5 text-sm text-[#756b63]">
+              No curated routes match this search.
+            </p>
+          )}
         </section>
       </main>
       <Footer />
